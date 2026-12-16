@@ -5,6 +5,9 @@ const MAX_LOOKBACK_PERIODS = 600; // ~11+ years of weeks; same intent as MAX_LOO
 
 type Period = "day" | "week" | "month";
 
+/** Streak options shared by currentStreak and longestStreakEver. */
+export type StreakOpts = { weekdays?: number[]; period?: Period; quota?: number; bridged?: ISODate[] };
+
 /**
  * Current streak = consecutive satisfied periods ending today. v1 covers
  * period = day, optionally limited to specific weekdays; v2 adds
@@ -24,19 +27,17 @@ type Period = "day" | "week" | "month";
  * @param opts.weekdays Allowed weekdays (0=Sun..6=Sat), day-period only; empty/undefined = every day.
  * @param opts.period Defaults to "day".
  * @param opts.quota Defaults to 1. Ignored for period "day" (always 1 there).
+ * @param opts.bridged Days a freeze token bridged (period starts, for week/month). They count as done,
+ *   exactly as fn_complete_trackable counts its freeze_bridges rows, so a bridge is paid for once.
  * @param today Today's ISO date.
  */
-export function currentStreak(
-  completed: ISODate[],
-  opts: { weekdays?: number[]; period?: Period; quota?: number },
-  today: ISODate
-): number {
+export function currentStreak(completed: ISODate[], opts: StreakOpts, today: ISODate): number {
   const period = opts.period ?? "day";
   if (period !== "day") {
-    return currentStreakForPeriod(completed, period, opts.quota ?? 1, today);
+    return currentStreakForPeriod(completed, period, opts.quota ?? 1, today, new Set(opts.bridged ?? []));
   }
 
-  const done = new Set(completed);
+  const done = new Set([...completed, ...(opts.bridged ?? [])]);
   const scheduledDays = opts.weekdays && opts.weekdays.length > 0 ? opts.weekdays : null;
   let streak = 0;
   let cursor = today;
@@ -64,21 +65,23 @@ function currentStreakForPeriod(
   completed: ISODate[],
   period: "week" | "month",
   quota: number,
-  today: ISODate
+  today: ISODate,
+  bridged: Set<ISODate>
 ): number {
   const countInPeriod = (periodStart: ISODate) =>
     completed.filter((d) => periodStartOf(period, d) === periodStart).length;
+  const met = (periodStart: ISODate) => bridged.has(periodStart) || countInPeriod(periodStart) >= quota;
 
   let cursor = periodStartOf(period, today);
   let streak = 0;
 
-  if (countInPeriod(cursor) >= quota) {
+  if (met(cursor)) {
     streak += 1;
   }
   cursor = prevPeriodStart(cursor, period);
 
   for (let i = 0; i < MAX_LOOKBACK_PERIODS; i++) {
-    if (countInPeriod(cursor) < quota) break; // a fully elapsed period under quota breaks the streak
+    if (!met(cursor)) break; // a fully elapsed period under quota (and not bridged) breaks the streak
     streak += 1;
     cursor = prevPeriodStart(cursor, period);
   }
@@ -91,20 +94,17 @@ function currentStreakForPeriod(
  * instead of backward from today, so a past run isn't shadowed by a
  * shorter one still in progress. Profile's "Longest streak" stat.
  */
-export function longestStreakEver(
-  completed: ISODate[],
-  opts: { weekdays?: number[]; period?: Period; quota?: number },
-  today: ISODate
-): number {
+export function longestStreakEver(completed: ISODate[], opts: StreakOpts, today: ISODate): number {
   if (completed.length === 0) return 0;
   const period = opts.period ?? "day";
+  const bridged = opts.bridged ?? [];
   if (period !== "day") {
-    return longestStreakEverForPeriod(completed, period, opts.quota ?? 1, today);
+    return longestStreakEverForPeriod(completed, period, opts.quota ?? 1, today, new Set(bridged));
   }
 
-  const done = new Set(completed);
+  const done = new Set([...completed, ...bridged]);
   const scheduledDays = opts.weekdays && opts.weekdays.length > 0 ? opts.weekdays : null;
-  let cursor = completed.reduce((min, d) => (d < min ? d : min), completed[0]);
+  let cursor = [...completed, ...bridged].reduce((min, d) => (d < min ? d : min), completed[0]);
   let best = 0;
   let running = 0;
 
@@ -128,19 +128,20 @@ function longestStreakEverForPeriod(
   completed: ISODate[],
   period: "week" | "month",
   quota: number,
-  today: ISODate
+  today: ISODate,
+  bridged: Set<ISODate>
 ): number {
   const countInPeriod = (periodStart: ISODate) =>
     completed.filter((d) => periodStartOf(period, d) === periodStart).length;
 
-  const earliest = completed.reduce((min, d) => (d < min ? d : min), completed[0]);
+  const earliest = [...completed, ...bridged].reduce((min, d) => (d < min ? d : min), completed[0]);
   const todayStart = periodStartOf(period, today);
   let cursor = periodStartOf(period, earliest);
   let best = 0;
   let running = 0;
 
   for (let i = 0; i <= MAX_LOOKBACK_PERIODS && cursor <= todayStart; i++) {
-    if (countInPeriod(cursor) >= quota) {
+    if (bridged.has(cursor) || countInPeriod(cursor) >= quota) {
       running += 1;
       if (running > best) best = running;
     } else if (cursor !== todayStart) {

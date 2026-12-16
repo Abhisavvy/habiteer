@@ -127,6 +127,13 @@
       "when": 1797429274017,
       "tag": "0017_crazy_major_mapleleaf",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1797440065122,
+      "tag": "0018_lovely_vampiro",
+      "breakpoints": true
     }
   ]
 }

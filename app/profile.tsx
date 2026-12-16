@@ -14,8 +14,8 @@ import { useProfileQuery, useUpdateDisplayName } from "@/features/profile/usePro
 import { useBoolSetting } from "@/features/profile/useBoolSetting";
 import { useTrackablesQuery } from "@/features/trackables/useTrackables";
 import { today } from "@/features/trackables/today";
-import { useCompletionsQuery, useCoinBalanceQuery, useFreezeBalanceQuery } from "@/features/completions/useCompletions";
-import { overallProgress } from "@/features/completions/derived";
+import { useCompletionsQuery, useCoinBalanceQuery, useFreezeBalanceQuery, useFreezeBridgesQuery, useLevelQuery } from "@/features/completions/useCompletions";
+import { bridgedFor, overallProgress } from "@/features/completions/derived";
 import { StreakFreezeExplainerModal } from "@/features/completions/components/StreakFreezeExplainerModal";
 import { longestStreakEver } from "@/features/gamification/streak";
 import { avatarColorFor, titleFor } from "@/features/cosmetics/catalog";
@@ -38,6 +38,8 @@ export default function Profile() {
   const { data: trackables } = useTrackablesQuery();
   const { data: completions, isLoading } = useCompletionsQuery();
   const { data: coinBalance } = useCoinBalanceQuery();
+  const { data: level } = useLevelQuery();
+  const { data: bridges } = useFreezeBridgesQuery();
   const { data: freezeBalance } = useFreezeBalanceQuery();
 
   const [editing, setEditing] = useState(false);
@@ -83,7 +85,7 @@ export default function Profile() {
   const equippedTitle = titleFor(profile?.titleId);
 
   const allCompletions = completions ?? [];
-  const progress = overallProgress(allCompletions);
+  const progress = level ?? overallProgress(0);
   const todayStr = today();
 
   const byTrackable = new Map<string, string[]>();
@@ -96,7 +98,7 @@ export default function Profile() {
     if (t.kind !== "habit") return;
     const dates = byTrackable.get(t.id);
     if (!dates || dates.length === 0) return;
-    const s = longestStreakEver(dates, { weekdays: t.weekdays ?? undefined, period: t.period ?? undefined, quota: t.quota }, todayStr);
+    const s = longestStreakEver(dates, { weekdays: t.weekdays ?? undefined, period: t.period ?? undefined, quota: t.quota, bridged: bridgedFor(t.id, bridges ?? []) }, todayStr);
     if (s > longestStreak) longestStreak = s;
   });
 

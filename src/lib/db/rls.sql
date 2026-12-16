@@ -673,3 +673,16 @@ alter table reward_contributions drop constraint if exists reward_contributions_
 alter table reward_contributions add constraint reward_contributions_amount_positive check (amount > 0);
 alter table goals drop constraint if exists goals_staked_coins_max;
 alter table goals add constraint goals_staked_coins_max check (staked_coins <= goal_stake_max());
+
+-- Review batch 3 (16 Dec 2026): freeze bridges. Written only by
+-- fn_complete_trackable (security definer), so clients get SELECT and nothing else.
+alter table freeze_bridges enable row level security;
+drop policy if exists "own freeze bridges" on freeze_bridges;
+create policy "own freeze bridges" on freeze_bridges for select using (user_id = auth.uid());
+create index if not exists freeze_bridges_user_day_idx on freeze_bridges (user_id, bridged_on);
+-- Undo deletes a completion; the cascade finds its bridges by this column.
+create index if not exists freeze_bridges_completion_idx on freeze_bridges (completion_id);
+
+-- Every balance check and fn_wallet sums the ledger by user, which had only
+-- its primary key.
+create index if not exists coin_ledger_user_idx on coin_ledger (user_id);

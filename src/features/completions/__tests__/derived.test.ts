@@ -81,9 +81,8 @@ describe("trackableStatus", () => {
 });
 
 describe("overallProgress", () => {
-  it("sums XP across all completions and derives level", () => {
-    const completions = [completion({ xpEarned: 60 }), completion({ xpEarned: 40 })];
-    const progress = overallProgress(completions);
+  it("derives level from the server's XP total, not from a capped completions list", () => {
+    const progress = overallProgress(100);
     expect(progress.totalXp).toBe(100);
     expect(progress.level).toBe(2);
     expect(progress.intoLevel).toBe(0);

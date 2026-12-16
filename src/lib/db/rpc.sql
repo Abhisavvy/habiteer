@@ -60,6 +60,72 @@ as $$
   end;
 $$;
 
+-- Review batch 3: freeze tokens go only to a gap the streak continues past.
+-- The walks used to bridge whatever miss they reached while tokens lasted, so
+-- the gap before a streak even began cost a token, every day. These look back
+-- from a missed day (or period) over the run of misses: true only when a done
+-- or bridged one lies behind it and the tokens cover the whole run. Internal
+-- to fn_complete_trackable, never called by clients.
+create or replace function public.day_gap_bridgeable(p_trackable trackables, p_from date, p_tokens int)
+returns boolean
+language plpgsql
+stable
+set search_path = public, pg_catalog
+as $$
+declare
+  v_day date := p_from;
+  v_gap int := 0;
+begin
+  for i in 0 .. 3999 loop
+    exit when v_day < p_trackable.created_at::date;
+    if p_trackable.weekdays is null or array_length(p_trackable.weekdays, 1) is null
+       or extract(dow from v_day)::int = any(p_trackable.weekdays) then
+      if exists(select 1 from completions where trackable_id = p_trackable.id and completed_on = v_day)
+         or exists(select 1 from freeze_bridges where trackable_id = p_trackable.id and bridged_on = v_day) then
+        return true;
+      end if;
+      v_gap := v_gap + 1;
+      if v_gap > p_tokens then
+        return false;
+      end if;
+    end if;
+    v_day := v_day - 1;
+  end loop;
+  return false;
+end;
+$$;
+
+create or replace function public.period_gap_bridgeable(p_trackable trackables, p_from date, p_tokens int)
+returns boolean
+language plpgsql
+stable
+set search_path = public, pg_catalog
+as $$
+declare
+  v_start date := p_from;
+  v_gap int := 0;
+begin
+  for i in 0 .. 599 loop
+    exit when v_start < p_trackable.created_at::date;
+    if (select count(*) from completions
+        where trackable_id = p_trackable.id and completed_on >= v_start
+          and completed_on < period_end(v_start, p_trackable.period)) >= p_trackable.quota
+       or exists(select 1 from freeze_bridges where trackable_id = p_trackable.id and bridged_on = v_start) then
+      return true;
+    end if;
+    v_gap := v_gap + 1;
+    if v_gap > p_tokens then
+      return false;
+    end if;
+    v_start := prev_period_start(v_start, p_trackable.period);
+  end loop;
+  return false;
+end;
+$$;
+
+revoke execute on function public.day_gap_bridgeable(trackables, date, int) from public, anon, authenticated;
+revoke execute on function public.period_gap_bridgeable(trackables, date, int) from public, anon, authenticated;
+
 create or replace function public.fn_complete_trackable(p_id uuid)
 returns jsonb
 language plpgsql
@@ -82,6 +148,10 @@ declare
   v_freeze_balance  int;
   v_freeze_spent    int := 0;
   v_freeze_granted  int := 0;
+  -- Days (or period starts) this completion bridges. Recorded in
+  -- freeze_bridges once the completion row exists, so the next walk counts
+  -- them as done instead of paying for the same gap again (review batch 3).
+  v_bridged         date[] := '{}';
   v_total_xp_before int;
   v_level_before    int;
   v_level_after     int;
@@ -161,10 +231,13 @@ begin
             and completed_on >= v_period_start
             and completed_on < period_end(v_period_start, v_trackable.period)
         );
-        if v_count_in_period >= v_trackable.quota then
+        if v_count_in_period >= v_trackable.quota
+           or exists(select 1 from freeze_bridges where trackable_id = p_id and bridged_on = v_period_start) then
           v_streak := v_streak + 1;
-        elsif v_freeze_balance - v_freeze_spent > 0 then
+        elsif v_freeze_balance - v_freeze_spent > 0
+              and period_gap_bridgeable(v_trackable, v_period_start, v_freeze_balance - v_freeze_spent) then
           v_freeze_spent := v_freeze_spent + 1;
+          v_bridged := v_bridged || v_period_start;
           v_streak := v_streak + 1;
         else
           exit;
@@ -189,11 +262,15 @@ begin
         if v_is_scheduled then
           v_is_done := (v_cursor = current_app_date())
                         or exists(select 1 from completions
-                                  where trackable_id = p_id and completed_on = v_cursor);
+                                  where trackable_id = p_id and completed_on = v_cursor)
+                        or exists(select 1 from freeze_bridges
+                                  where trackable_id = p_id and bridged_on = v_cursor);
           if v_is_done then
             v_streak := v_streak + 1;
-          elsif v_freeze_balance - v_freeze_spent > 0 then
+          elsif v_freeze_balance - v_freeze_spent > 0
+                and day_gap_bridgeable(v_trackable, v_cursor, v_freeze_balance - v_freeze_spent) then
             v_freeze_spent := v_freeze_spent + 1;
+            v_bridged := v_bridged || v_cursor;
             v_streak := v_streak + 1;
           else
             exit;
@@ -238,6 +315,12 @@ begin
 
   insert into coin_ledger (user_id, delta, kind, ref_id)
     values (auth.uid(), v_coins, 'earn', v_completion_id);
+
+  -- Tied to this completion: undoing it deletes these rows (on delete cascade)
+  -- as fn_undo_completion refunds the tokens.
+  insert into freeze_bridges (trackable_id, user_id, bridged_on, completion_id)
+    select p_id, auth.uid(), d, v_completion_id from unnest(v_bridged) d
+    on conflict (trackable_id, bridged_on) do nothing;
 
   if v_freeze_spent > 0 or v_freeze_granted > 0 then
     update freeze_tokens
@@ -914,6 +997,25 @@ end;
 $$;
 
 grant execute on function public.fn_complete_trackable(uuid) to authenticated;
+
+-- Review batch 3: one call for the coin balance, the XP total and freeze
+-- tokens. The phone used to sum ledger rows and completions itself, and both
+-- stopped silently at PostgREST's 1,000-row cap. Security invoker: RLS scopes
+-- every read to the caller.
+create or replace function public.fn_wallet()
+returns jsonb
+language sql
+stable
+set search_path = public, pg_catalog
+as $$
+  select jsonb_build_object(
+    'coins', (select coalesce(sum(delta), 0) from coin_ledger where user_id = auth.uid()),
+    'total_xp', (select coalesce(sum(xp_earned), 0) from completions where user_id = auth.uid()),
+    'freeze_tokens', coalesce((select balance from freeze_tokens where user_id = auth.uid()), 0)
+  );
+$$;
+revoke execute on function public.fn_wallet() from public, anon;
+grant execute on function public.fn_wallet() to authenticated;
 grant execute on function public.fn_undo_completion(uuid) to authenticated;
 grant execute on function public.fn_redeem_reward(uuid) to authenticated;
 grant execute on function public.fn_join_group(text) to authenticated;

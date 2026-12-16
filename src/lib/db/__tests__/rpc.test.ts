@@ -332,6 +332,25 @@ describe("freeze tokens", () => {
     }
   });
 
+  it("records the bridge, and spends nothing on the gap before a streak began", async () => {
+    // Review batch 3. Done one occurrence back; the occurrence before that was
+    // missed, with nothing done before it: that is where the streak began.
+    const todayDow = new Date(todayUTC() + "T00:00:00Z").getUTCDay();
+    const t = await makeTrackable({ kind: "habit", difficulty: "easy", weekdays: [todayDow], createdAt: todayUTC(-20) });
+    await setFreezeBalance(1);
+    try {
+      await seedHistoricalCompletion(t.id, todayUTC(-7), 10, 10, 1);
+      const { data, error } = await testClient.rpc("fn_complete_trackable", { p_id: t.id });
+      expect(error).toBeNull();
+      expect(data.streak_after).toBe(2);
+      expect(data.freeze_tokens).toBe(1); // kept: no streak ran past the -14 gap
+      const { data: bridges } = await testClient.from("freeze_bridges").select("bridged_on").eq("trackable_id", t.id);
+      expect(bridges).toEqual([]);
+    } finally {
+      await cleanupTrackable(t.id);
+    }
+  });
+
   it("still breaks the streak on a gap when no tokens are available", async () => {
     const todayDow = new Date(todayUTC() + "T00:00:00Z").getUTCDay();
     const t = await makeTrackable({

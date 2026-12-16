@@ -6,8 +6,7 @@ import { Halftone } from "@/components/Halftone";
 import { theme } from "@/constants/theme";
 import { fonts } from "@/constants/fonts";
 import { useProfileQuery, useTitleGrantsQuery, useEquipCosmetic } from "@/features/profile/useProfile";
-import { useCompletionsQuery } from "@/features/completions/useCompletions";
-import { overallProgress } from "@/features/completions/derived";
+import { useLevelQuery } from "@/features/completions/useCompletions";
 import { AVATAR_COLORS, TITLES, CARD_SKINS } from "@/features/cosmetics/catalog";
 import { SCREEN_TITLE } from "@/constants/typography";
 import { BackButton } from "@/components/BackButton";
@@ -15,11 +14,12 @@ import { BackButton } from "@/components/BackButton";
 export default function Cosmetics() {
   const { data: profile } = useProfileQuery();
   const { data: titleGrants } = useTitleGrantsQuery();
-  const { data: completions, isLoading } = useCompletionsQuery();
+  const levelQ = useLevelQuery();
+  const isLoading = levelQ.isLoading;
   const equipMutation = useEquipCosmetic();
   const grants = titleGrants ?? [];
 
-  const level = overallProgress(completions ?? []).level;
+  const level = levelQ.data?.level ?? 1;
   const equippedColor = profile?.avatarColor ?? "violet";
   const equippedTitle = profile?.titleId ?? "novice";
   const equippedSkin = profile?.cardSkin ?? "plain";
