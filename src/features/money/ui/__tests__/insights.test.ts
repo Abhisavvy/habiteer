@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
-  bigPayments, classify, dailySpend, filterPayments, monthBounds, monthTotals, paceVsLastMonth, shiftMonth, topPayees,
-  type InsightTxn,
+  bigPayments, classify, dailySpend, filterPayments, monthBounds, monthTotals, paceVsLastMonth, receivedByCategory, shiftMonth,
+  topPayees, type InsightTxn,
 } from "../insights";
 import type { Category } from "../derived";
 
@@ -10,6 +10,8 @@ const cats: Category[] = [
   { id: "rent", name: "Rent", color: "#0f0", kind: "fixed" },
   { id: "sip", name: "SIP", color: "#00f", kind: "saving" },
   { id: "card", name: "Card bill", color: "#000", kind: "transfer" },
+  { id: "salary", name: "Salary", color: "#ff0", kind: "income" },
+  { id: "interest", name: "Interest", color: "#0ff", kind: "income" },
 ];
 
 let n = 0;
@@ -112,5 +114,47 @@ describe("filterPayments", () => {
     expect(filterPayments(rows, { instrument: "card" })).toHaveLength(1);
     expect(filterPayments(rows, { source: "manual" })).toHaveLength(1);
     expect(filterPayments(rows, {}).map((r) => r.occurredOn)).toEqual(["2026-12-05", "2026-12-05", "2026-12-02"]);
+  });
+});
+
+describe("income", () => {
+  it("counts a credit filed into income as received, never as spending", () => {
+    expect(classify(t({ direction: "credit", status: "confirmed", categoryId: "salary" }), cats)).toEqual({
+      spent: 0, received: 10000, saved: 0, unsorted: 0,
+    });
+  });
+
+  it("lists money in by source: income categories, then other credits, then unsorted; refunds apart", () => {
+    const rows = [
+      t({ direction: "credit", status: "confirmed", categoryId: "salary", amountPaise: 5000000 }),
+      t({ direction: "credit", status: "confirmed", categoryId: "salary", amountPaise: 1000000 }),
+      t({ direction: "credit", status: "confirmed", categoryId: "interest", amountPaise: 30000 }),
+      t({ direction: "credit", status: "confirmed", categoryId: "food", amountPaise: 20000 }), // a refund
+      t({ direction: "credit", status: "confirmed", categoryId: "sip", amountPaise: 40000 }), // money back from savings
+      t({ direction: "credit", status: "inbox", amountPaise: 70000 }),
+      t({ direction: "credit", status: "transfer", amountPaise: 999999 }),
+      t({ direction: "debit", status: "confirmed", categoryId: "food", amountPaise: 50000 }),
+    ];
+    expect(receivedByCategory(rows, cats)).toEqual([
+      { key: "salary", name: "Salary", kind: "income", paise: 6000000, payments: 2 },
+      { key: "interest", name: "Interest", kind: "income", paise: 30000, payments: 1 },
+      { key: "sip", name: "SIP", kind: "other", paise: 40000, payments: 1 },
+      { key: "unsorted", name: "Not sorted yet", kind: "unsorted", paise: 70000, payments: 1 },
+      { key: "refunds", name: "Refunds", kind: "refund", paise: 20000, payments: 1 },
+    ]);
+  });
+
+  it("adds up to the month's received total, refunds aside", () => {
+    const rows = [
+      t({ direction: "credit", status: "confirmed", categoryId: "salary", amountPaise: 5000000 }),
+      t({ direction: "credit", status: "inbox", amountPaise: 70000 }),
+      t({ direction: "credit", status: "confirmed", categoryId: "food", amountPaise: 20000 }),
+    ];
+    const sum = receivedByCategory(rows, cats).filter((r) => r.kind !== "refund").reduce((a, r) => a + r.paise, 0);
+    expect(sum).toBe(monthTotals(rows, cats).received);
+  });
+
+  it("is empty when no money came in", () => {
+    expect(receivedByCategory([t({})], cats)).toEqual([]);
   });
 });

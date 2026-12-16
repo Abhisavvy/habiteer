@@ -390,6 +390,18 @@ function parseMessage(msg) {
   return isSensitive(msg.body) ? { kind: "ignore", reason: "otp" } : null;
 }
 
+// src/features/money/ingest/rules.ts
+function pickRule(rules, keys, direction) {
+  const scopes = direction === "credit" ? ["credit", "any"] : ["any"];
+  for (const scope of scopes) {
+    for (const k of keys) {
+      const r = rules.find((x) => x.matchKey === k && x.appliesTo === scope);
+      if (r) return { categoryId: r.categoryId, isTransfer: r.isTransfer };
+    }
+  }
+  return null;
+}
+
 // src/features/money/ingest/handler.ts
 var WITHHELD_BODY = "[withheld: looked like it carried an OTP or password]";
 var reply = (httpStatus, status) => ({ httpStatus, payload: { status } });
@@ -425,7 +437,7 @@ async function mergeInto(existing, parsed, source, userId, store) {
     matchKeys: keys
   };
   if (existing.status === "inbox" && keys.length) {
-    const rule = await store.findRule(userId, keys);
+    const rule = pickRule(await store.findRules(userId, keys), keys, parsed.kind);
     if (rule) {
       patch.categoryId = rule.categoryId;
       patch.status = rule.isTransfer ? "transfer" : "confirmed";
@@ -469,7 +481,7 @@ async function ingestMessage(userId, msg, now, store, opts = {}) {
   }
   const key = payeeKey(parsed.payee, msg.source);
   const keys = matchKeys(parsed.payee, msg.source);
-  const rule = keys.length ? await store.findRule(userId, keys) : null;
+  const rule = keys.length ? pickRule(await store.findRules(userId, keys), keys, parsed.kind) : null;
   const result = await store.insertTransaction({
     userId,
     direction: parsed.kind,

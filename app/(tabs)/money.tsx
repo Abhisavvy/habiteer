@@ -10,7 +10,7 @@ import { today } from "@/features/trackables/today";
 import { formatRupees, monthSummary } from "@/features/money/ui/derived";
 import { formatMonth } from "@/features/money/ui/describe";
 import {
-  bigPayments, dailySpend, monthBounds, monthTotals, paceVsLastMonth, shiftMonth, topPayees,
+  bigPayments, dailySpend, monthBounds, monthTotals, paceVsLastMonth, receivedByCategory, shiftMonth, topPayees,
 } from "@/features/money/ui/insights";
 import { useBudgetsQuery, useCategoriesQuery, useInboxCountQuery, useRangeQuery } from "@/features/money/ui/useMoney";
 import { budgetPace } from "@/features/money/goals/derived";
@@ -29,6 +29,9 @@ const BIG_PAYMENT_PAISE = 200000;
  * of it works before anything is sorted, because spending, days and payees
  * need no categories. The + adds a cash payment.
  */
+/** Refunds in "Money in" read as context, not income. */
+const MUTED_INK = "rgba(36,27,51,0.55)";
+
 export default function MoneyTab() {
   const todayStr = today();
   const thisMonth = todayStr.slice(0, 7);
@@ -77,6 +80,7 @@ export default function MoneyTab() {
   const payees = topPayees(rows, cats, 5);
   const big = bigPayments(rows, cats, BIG_PAYMENT_PAISE).slice(0, 5);
   const byCategory = monthSummary(rows, cats, budgetsQ.data ?? [], b.start);
+  const moneyIn = receivedByCategory(rows, cats);
   const toSort = countQ.data ?? 0;
   const paceOf = (spentPaise: number, amountPaise: number) => budgetPace({ spentPaise, amountPaise, day, daysInMonth: b.days });
   const capBudget = statusQ.data?.find((x) => x.categoryId === null);
@@ -213,6 +217,38 @@ export default function MoneyTab() {
                 </Pressable>
               ) : null}
             </HardShadow>
+
+            {moneyIn.length ? (
+              <HardShadow style={m.card}>
+                <Text style={m.h2}>Money in</Text>
+                {moneyIn.map((r) => {
+                  const refund = r.kind === "refund";
+                  const unsorted = r.kind === "unsorted";
+                  const onPress = refund
+                    ? undefined
+                    : unsorted
+                      ? () => router.push("/money/sort")
+                      : r.key === "other"
+                        ? undefined
+                        : () => openAll({ category: r.key });
+                  return (
+                    <Pressable key={r.key} style={m.row} disabled={!onPress} onPress={onPress}>
+                      <Text style={[m.body, unsorted && { color: theme.color.ember }, refund && { color: MUTED_INK }]} numberOfLines={1}>
+                        {r.name}
+                        {r.payments > 1 ? ` · ${r.payments}` : ""}
+                      </Text>
+                      <Text style={[m.amount, !refund && !unsorted && m.credit, unsorted && { color: theme.color.ember }, refund && { color: MUTED_INK }]}>
+                        +{formatRupees(r.paise)}
+                        {unsorted ? " ›" : ""}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+                {moneyIn.some((r) => r.kind === "refund") ? (
+                  <Text style={m.muted}>Refunds already came off your spending, so they aren't in Received.</Text>
+                ) : null}
+              </HardShadow>
+            ) : null}
 
             {big.length ? (
               <HardShadow style={m.card}>

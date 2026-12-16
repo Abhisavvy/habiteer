@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { rekeyRows, type RekeyRow, type RuleRow } from "../rekey-payees";
 
 const row = (over: Partial<RekeyRow>): RekeyRow => ({
-  id: "t1", userId: "u1", payeeRaw: "", payeeKey: "", status: "inbox", matchKeys: null, ...over,
+  id: "t1", userId: "u1", direction: "debit", payeeRaw: "", payeeKey: "", status: "inbox", matchKeys: null, ...over,
 });
 
 describe("rekeyRows — identity keys for payments stored before match_keys", () => {
@@ -22,9 +22,9 @@ describe("rekeyRows — identity keys for payments stored before match_keys", ()
 
   it("files an inbox payment whose new keys meet an existing rule, the most specific rule first", () => {
     const rules: RuleRow[] = [
-      { userId: "u1", matchKey: "name:sample sweets", categoryId: "c-name", isTransfer: false },
-      { userId: "u1", matchKey: "mask:11:mple@ptys", categoryId: "c-mask", isTransfer: false },
-      { userId: "u2", matchKey: "vpa:paytmqr1example@ptys", categoryId: "c-other-user", isTransfer: false },
+      { userId: "u1", matchKey: "name:sample sweets", categoryId: "c-name", isTransfer: false, appliesTo: "any" },
+      { userId: "u1", matchKey: "mask:11:mple@ptys", categoryId: "c-mask", isTransfer: false, appliesTo: "any" },
+      { userId: "u2", matchKey: "vpa:paytmqr1example@ptys", categoryId: "c-other-user", isTransfer: false, appliesTo: "any" },
     ];
     const { updates } = rekeyRows(
       [row({ payeeRaw: "paytmqr1example@ptys (Sample Sweets)", payeeKey: "vpa:paytmqr1example@ptys" })], rules,
@@ -33,7 +33,7 @@ describe("rekeyRows — identity keys for payments stored before match_keys", ()
   });
 
   it("marks a transfer by rule, and never refiles a payment already sorted", () => {
-    const rules: RuleRow[] = [{ userId: "u1", matchKey: "name:sample person", categoryId: null, isTransfer: true }];
+    const rules: RuleRow[] = [{ userId: "u1", matchKey: "name:sample person", categoryId: null, isTransfer: true, appliesTo: "any" }];
     const { updates } = rekeyRows([
       row({ id: "a", payeeRaw: "SAMPLE PERSON", payeeKey: "name:sample person" }),
       row({ id: "b", payeeRaw: "SAMPLE PERSON", payeeKey: "name:sample person", status: "confirmed" }),
@@ -49,5 +49,17 @@ describe("rekeyRows — identity keys for payments stored before match_keys", ()
     ], []);
     expect(updates).toEqual([]);
     expect(skipped).toBe(2);
+  });
+
+  it("files an inbox credit by its credit rule, and never a debit", () => {
+    const rules: RuleRow[] = [
+      { userId: "u1", matchKey: "name:sample person", categoryId: "c-money-back", isTransfer: false, appliesTo: "credit" },
+    ];
+    const { updates } = rekeyRows([
+      row({ id: "in", direction: "credit", payeeRaw: "SAMPLE PERSON", payeeKey: "name:sample person" }),
+      row({ id: "out", direction: "debit", payeeRaw: "SAMPLE PERSON", payeeKey: "name:sample person" }),
+    ], rules);
+    expect(updates[0]).toMatchObject({ id: "in", status: "confirmed", categoryId: "c-money-back" });
+    expect(updates[1]).toEqual({ id: "out", matchKeys: ["name:sample person"] });
   });
 });

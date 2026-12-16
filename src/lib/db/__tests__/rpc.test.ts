@@ -4,6 +4,7 @@ import { beforeAll, afterAll, beforeEach, afterEach, describe, it, expect } from
 import { comboMultiplier } from "@/features/gamification/combo";
 import { taskCoins } from "@/features/gamification/coins";
 import { weekStart, monthStart, prevPeriodStart, prevDay } from "@/features/gamification/dates";
+import { QUESTS } from "@/features/gamification/constants";
 import {
   testClient,
   signInTestUser,
@@ -36,11 +37,16 @@ import {
   seedPledge,
   getPledge,
   hasTitleGrant,
+  sweepOrphanTestData,
 } from "./testClient";
 
+// Clear what a killed run left behind before anything else. Several tests
+// assume the account starts at 0 XP (the level-boundary ones fund exactly to
+// a level edge), and an orphan habit's completions would break that.
 beforeAll(async () => {
   await signInTestUser();
-});
+  await sweepOrphanTestData();
+}, 40000); // hooks default to 10s; the sweep is several round trips to Sydney
 
 // freeze_tokens is global per-user mutable state, not scoped to any one
 // trackable — reset it before every test so a leftover balance from an
@@ -895,10 +901,12 @@ describe("fn_claim_quest", () => {
       await seedHistoricalCompletion(t.id, todayUTC(0), 0, 200, 0);
       const before = await ledgerBalance();
 
+      // The reward comes from constants.ts, which the SQL mirrors (it was 50 until 16 Dec 2026).
+      const reward = QUESTS.find((q) => q.id === "coin_rush")!.reward;
       const { data, error } = await testClient.rpc("fn_claim_quest", { p_quest_id: "coin_rush" });
       expect(error).toBeNull();
-      expect(data.reward).toBe(50);
-      expect(await ledgerBalance()).toBe(before + 50);
+      expect(data.reward).toBe(reward);
+      expect(await ledgerBalance()).toBe(before + reward);
 
       const second = await testClient.rpc("fn_claim_quest", { p_quest_id: "coin_rush" });
       expect(second.error).not.toBeNull(); // once-per-week

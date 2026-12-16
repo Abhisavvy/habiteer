@@ -29,8 +29,14 @@ describe("missedRow — a missed statement line as a stored payment", () => {
   });
 
   it("files the line under a rule that one of its keys meets", () => {
-    const r = missedRow(upi, "4321", [{ matchKey: "name:sample pharma", categoryId: "c-meds", isTransfer: false }]);
+    const r = missedRow(upi, "4321", [{ matchKey: "name:sample pharma", categoryId: "c-meds", isTransfer: false, appliesTo: "any" }]);
     expect(r).toMatchObject({ status: "confirmed", categoryId: "c-meds", filedBy: "rule" });
+  });
+
+  it("files a missed credit by a credit rule, and leaves a debit that only a credit rule meets", () => {
+    const rules = [{ matchKey: "name:sample pharma", categoryId: "c-cashback", isTransfer: false, appliesTo: "credit" as const }];
+    expect(missedRow({ ...upi, direction: "credit" }, "4321", rules)).toMatchObject({ status: "confirmed", categoryId: "c-cashback" });
+    expect(missedRow(upi, "4321", rules)).toMatchObject({ status: "inbox", categoryId: null, filedBy: null });
   });
 });
 

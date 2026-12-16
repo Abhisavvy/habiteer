@@ -39,6 +39,7 @@ export default function AllPayments() {
     [rows, query, day, categoryId, instrument],
   );
   const spent = shown.reduce((s, t) => s + classify(t, cats).spent, 0);
+  const received = shown.reduce((s, t) => s + classify(t, cats).received, 0);
   const usedCats = cats.filter((c) => rows.some((t) => t.categoryId === c.id));
 
   const changeMonth = (next: string) => {
@@ -88,6 +89,7 @@ export default function AllPayments() {
           <>
             <Text style={m.muted}>
               {shown.length} payment{shown.length === 1 ? "" : "s"} · {formatRupees(spent)} spent
+              {received > 0 ? ` · +${formatRupees(received)} in` : ""}
             </Text>
             <View>
               {shown.map((t) => (

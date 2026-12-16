@@ -11,6 +11,7 @@
 import { MAX_BODY_CHARS, MAX_SENDER_CHARS, RAW_RETENTION_DAYS } from "../constants";
 import { bankFor, matchKeys, parseMessage, payeeKey, preferPayee } from "../parse";
 import type { InboundMessage, MessageSource, ParsedTxn } from "../parse";
+import { pickRule, type PayeeRule } from "./rules";
 
 export type TokenCheck = { status: "ok"; userId: string } | { status: "unknown" | "revoked" | "limited" };
 
@@ -68,8 +69,8 @@ export type UnparsedRow = {
 export interface IngestStore {
   /** Resolves a token hash to its owner and counts the request against the hourly limit. */
   touchToken(tokenHash: string): Promise<TokenCheck>;
-  /** The rule for the first of `keys` (most specific first) that has one. */
-  findRule(userId: string, keys: string[]): Promise<{ categoryId: string | null; isTransfer: boolean } | null>;
+  /** The owner's rules on any of `keys`, in both scopes. `pickRule` chooses among them by direction. */
+  findRules(userId: string, keys: string[]): Promise<PayeeRule[]>;
   findTransaction(
     userId: string,
     ref: string,
@@ -141,7 +142,7 @@ async function mergeInto(
     matchKeys: keys,
   };
   if (existing.status === "inbox" && keys.length) {
-    const rule = await store.findRule(userId, keys);
+    const rule = pickRule(await store.findRules(userId, keys), keys, parsed.kind);
     if (rule) {
       patch.categoryId = rule.categoryId;
       patch.status = rule.isTransfer ? "transfer" : "confirmed";
@@ -218,7 +219,7 @@ export async function ingestMessage(
 
   const key = payeeKey(parsed.payee, msg.source);
   const keys = matchKeys(parsed.payee, msg.source);
-  const rule = keys.length ? await store.findRule(userId, keys) : null;
+  const rule = keys.length ? pickRule(await store.findRules(userId, keys), keys, parsed.kind) : null;
   const result = await store.insertTransaction({
     userId,
     direction: parsed.kind,

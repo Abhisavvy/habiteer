@@ -14,19 +14,22 @@
 import "dotenv/config";
 import { Client } from "pg";
 import { matchKeys } from "../src/features/money/parse";
+import { pickRule, type PayeeRule, type RuleScope } from "../src/features/money/ingest/rules";
 
 type Query = (sql: string, params?: unknown[]) => Promise<{ rows: Record<string, unknown>[] }>;
 
 export type RekeyRow = {
   id: string;
   userId: string;
+  direction: "debit" | "credit";
   payeeRaw: string;
   payeeKey: string;
   status: string;
   matchKeys: string[] | null;
 };
 
-export type RuleRow = { userId: string; matchKey: string; categoryId: string | null; isTransfer: boolean };
+/** A stored rule and its owner. */
+export type RuleRow = PayeeRule & { userId: string };
 
 export type RekeyUpdate = {
   id: string;
@@ -52,8 +55,7 @@ export function rekeyRows(rows: RekeyRow[], rules: RuleRow[]): { updates: RekeyU
     const keys = [...new Set([r.payeeKey, ...matchKeys(r.payeeRaw, source)].filter((k) => k !== ""))];
     const update: RekeyUpdate = { id: r.id, matchKeys: keys };
     if (r.status === "inbox") {
-      const mine = rules.filter((x) => x.userId === r.userId);
-      const rule = keys.map((k) => mine.find((x) => x.matchKey === k)).find((x) => x !== undefined);
+      const rule = pickRule(rules.filter((x) => x.userId === r.userId), keys, r.direction);
       if (rule) {
         update.status = rule.isTransfer ? "transfer" : "confirmed";
         update.categoryId = rule.isTransfer ? null : rule.categoryId;
@@ -68,22 +70,26 @@ export function rekeyRows(rows: RekeyRow[], rules: RuleRow[]): { updates: RekeyU
 export async function runRekey(query: Query): Promise<{ keyed: number; filed: number; skipped: number }> {
   const rows = (
     await query(
-      `select id, user_id, payee_raw, payee_key, status, match_keys from transactions
+      `select id, user_id, direction, payee_raw, payee_key, status, match_keys from transactions
         where source in ('sms', 'email') and (match_keys is null or cardinality(match_keys) = 0)`,
     )
   ).rows.map((r) => ({
     id: r.id as string,
     userId: r.user_id as string,
+    direction: r.direction as "debit" | "credit",
     payeeRaw: (r.payee_raw as string | null) ?? "",
     payeeKey: (r.payee_key as string | null) ?? "",
     status: r.status as string,
     matchKeys: (r.match_keys as string[] | null) ?? null,
   }));
-  const rules = (await query(`select user_id, match_key, category_id, is_transfer from payee_rules`)).rows.map((r) => ({
+  const rules: RuleRow[] = (
+    await query(`select user_id, match_key, category_id, is_transfer, applies_to from payee_rules`)
+  ).rows.map((r) => ({
     userId: r.user_id as string,
     matchKey: r.match_key as string,
     categoryId: (r.category_id as string | null) ?? null,
     isTransfer: r.is_transfer as boolean,
+    appliesTo: r.applies_to as RuleScope,
   }));
   const { updates, skipped } = rekeyRows(rows, rules);
   let filed = 0;

@@ -8,7 +8,7 @@ import { fonts } from "@/constants/fonts";
 import { UndoToast } from "@/features/completions/components/UndoToast";
 import { weekStart } from "@/features/gamification/dates";
 import { today } from "@/features/trackables/today";
-import { filesWith, rulesFiledSince, sortByPayee, topCategories } from "@/features/money/ui/derived";
+import { filesWith, rulesFiledSince, sortByPayee, sortChoices } from "@/features/money/ui/derived";
 import type { FileResult } from "@/features/money/ui/api";
 import {
   useCategoriesQuery, useCreateCategory, useFileTransaction, useInboxQuery, useMarkTransfer, useSinceQuery, useUnfile,
@@ -67,18 +67,20 @@ export default function SortPayments() {
   };
   const fail = (e: Error) => Alert.alert("Couldn't sort that", e.message);
 
-  const onFile = (categoryId: string, remember: boolean) => {
+  const onFile = (categoryId: string, remember: boolean, label?: string) => {
     if (!current) return;
-    const name = cats.find((c) => c.id === categoryId)?.name ?? "category";
+    const name = label ?? cats.find((c) => c.id === categoryId)?.name ?? "category";
     fileM.mutate({ id: current.id, categoryId, remember }, { onSuccess: (res) => done(res, name), onError: fail });
   };
   const onTransfer = (remember: boolean) => {
     if (!current) return;
     transferM.mutate({ id: current.id, remember }, { onSuccess: (res) => done(res, "Transfer"), onError: fail });
   };
-  const onNewCategory = (name: string) => {
+  // A category made for money coming in is an income category. `remember` is the card's "Always file" switch.
+  const onNewCategory = (name: string, remember: boolean) => {
     if (!current) return;
-    createCat.mutate(name, { onSuccess: (c) => onFile(c.id, current.payeeKey !== ""), onError: fail });
+    const kind = current.direction === "credit" ? "income" : "expense";
+    createCat.mutate({ name, kind }, { onSuccess: (c) => onFile(c.id, remember, c.name), onError: fail });
   };
 
   const loading = inboxQ.isLoading || catsQ.isLoading;
@@ -98,8 +100,7 @@ export default function SortPayments() {
           <SortCard
             key={current.id}
             txn={current}
-            top={topCategories(cats, recent, 4)}
-            all={cats}
+            choices={sortChoices(current.direction, cats, recent, 4)}
             remaining={inbox.length}
             filesCount={filesWith(current, inbox)}
             busy={busy}
@@ -132,7 +133,10 @@ export default function SortPayments() {
           name={toast.label}
           doneVerb="Filed"
           onUndo={() =>
-            unfileM.mutate({ ids: toast.ids, ruleKeys: toast.ruleKeys }, { onError: (e: Error) => Alert.alert("Couldn't undo that", e.message) })
+            unfileM.mutate(
+              { ids: toast.ids, ruleKeys: toast.ruleKeys },
+              { onError: (e: Error) => Alert.alert("Couldn't undo that", e.message) },
+            )
           }
           onDismiss={() => setToast(null)}
         />

@@ -33,17 +33,16 @@ const store = {
     return data.status === "ok" ? { status: "ok", userId: data.user_id } : { status: data.status };
   },
 
-  async findRule(userId: string, keys: string[]) {
+  // Both scopes; the handler's pickRule chooses by the payment's direction.
+  async findRules(userId: string, keys: string[]) {
     const { data, error } = await db
       .from("payee_rules")
-      .select("match_key, category_id, is_transfer")
+      .select("match_key, category_id, is_transfer, applies_to")
       .eq("user_id", userId)
       .in("match_key", keys);
     if (error) throw new Error(`payee_rules: ${error.message}`);
-    // The most specific key with a rule wins (keys are most specific first).
-    const rows = (data ?? []) as { match_key: string; category_id: string | null; is_transfer: boolean }[];
-    const best = keys.map((k) => rows.find((r) => r.match_key === k)).find((r) => r !== undefined);
-    return best ? { categoryId: best.category_id, isTransfer: best.is_transfer } : null;
+    const rows = (data ?? []) as { match_key: string; category_id: string | null; is_transfer: boolean; applies_to: "any" | "credit" }[];
+    return rows.map((r) => ({ matchKey: r.match_key, categoryId: r.category_id, isTransfer: r.is_transfer, appliesTo: r.applies_to }));
   },
 
   async findTransaction(userId: string, ref: string, direction: Direction) {

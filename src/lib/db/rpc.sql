@@ -1162,6 +1162,17 @@ $$;
 -- =========================================================================
 -- A payment's identity keys: match_keys (most specific first), or just its
 -- payee_key for rows stored before match_keys existed.
+--
+-- Rule scope (PLAN-income.md) follows the payment's direction. Filing money
+-- coming in (into income, as a refund, or as a transfer) writes 'credit'
+-- rules, and its bulk filing touches only credits. Filing money going out
+-- writes 'any' rules, and its bulk filing skips inbox credits that a 'credit'
+-- rule already claims. So "Money back" from a friend never moves the rule for
+-- paying them, and the reverse. Income categories take credits only.
+--
+-- rules_created lists a credit rule's key as 'credit|<key>'. Undo gets the
+-- list back unchanged, so even an older app's two-argument undo deletes the
+-- right scope. No real key starts with 'credit|'.
 create or replace function public.fn_file_transaction(p_id uuid, p_category_id uuid, p_remember boolean)
 returns jsonb
 language plpgsql
@@ -1172,6 +1183,9 @@ as $$
 declare
   v_uid     uuid := auth.uid();
   v_keys    text[];
+  v_dir     text;
+  v_kind    text;
+  v_scope   text;
   v_ids     uuid[];
   v_more    uuid[];
   v_created text[] := '{}';
@@ -1179,12 +1193,15 @@ declare
   k         text;
 begin
   if v_uid is null then raise exception 'not signed in'; end if;
-  select coalesce(nullif(match_keys, '{}'), case when payee_key <> '' then array[payee_key] else '{}'::text[] end)
-    into v_keys from transactions where id = p_id and user_id = v_uid for update;
+  select coalesce(nullif(match_keys, '{}'), case when payee_key <> '' then array[payee_key] else '{}'::text[] end), direction
+    into v_keys, v_dir from transactions where id = p_id and user_id = v_uid for update;
   if not found then raise exception 'transaction not found'; end if;
-  if not exists (select 1 from categories where id = p_category_id and user_id = v_uid and kind <> 'transfer') then
-    raise exception 'category not found';
+  select kind into v_kind from categories where id = p_category_id and user_id = v_uid and kind <> 'transfer';
+  if not found then raise exception 'category not found'; end if;
+  if v_kind = 'income' and v_dir <> 'credit' then
+    raise exception 'income categories are for money coming in';
   end if;
+  v_scope := case when v_dir = 'credit' then 'credit' else 'any' end;
 
   update transactions set status = 'confirmed', category_id = p_category_id, filed_by = 'hand', filed_at = now()
     where id = p_id;
@@ -1192,17 +1209,21 @@ begin
 
   if p_remember and cardinality(v_keys) > 0 then
     foreach k in array v_keys loop
-      insert into payee_rules (user_id, match_key, category_id, is_transfer)
-        values (v_uid, k, p_category_id, false)
-        on conflict (user_id, match_key) do update set category_id = excluded.category_id, is_transfer = false
+      insert into payee_rules (user_id, match_key, category_id, is_transfer, applies_to)
+        values (v_uid, k, p_category_id, false, v_scope)
+        on conflict (user_id, match_key, applies_to) do update set category_id = excluded.category_id, is_transfer = false
         returning (xmax = 0) into v_new; -- true when inserted, false when an existing rule moved
-      if v_new then v_created := v_created || k; end if;
+      if v_new then v_created := v_created || (case when v_scope = 'credit' then 'credit|' || k else k end); end if;
     end loop;
     with filed as (
-      update transactions set status = 'confirmed', category_id = p_category_id, filed_by = 'rule', filed_at = now()
-        where user_id = v_uid and status = 'inbox' and id <> p_id
-          and (match_keys && v_keys or payee_key = any(v_keys))
-        returning id
+      update transactions t set status = 'confirmed', category_id = p_category_id, filed_by = 'rule', filed_at = now()
+        where t.user_id = v_uid and t.status = 'inbox' and t.id <> p_id
+          and (t.match_keys && v_keys or t.payee_key = any(v_keys))
+          and (v_scope = 'any' or t.direction = 'credit')
+          and (v_scope = 'credit' or not (t.direction = 'credit' and exists (
+                select 1 from payee_rules r where r.user_id = v_uid and r.applies_to = 'credit'
+                  and (r.match_key = any(t.match_keys) or r.match_key = t.payee_key))))
+        returning t.id
     )
     select coalesce(array_agg(id), '{}') into v_more from filed;
     v_ids := v_ids || v_more;
@@ -1222,6 +1243,8 @@ as $$
 declare
   v_uid     uuid := auth.uid();
   v_keys    text[];
+  v_dir     text;
+  v_scope   text;
   v_ids     uuid[];
   v_more    uuid[];
   v_created text[] := '{}';
@@ -1229,9 +1252,10 @@ declare
   k         text;
 begin
   if v_uid is null then raise exception 'not signed in'; end if;
-  select coalesce(nullif(match_keys, '{}'), case when payee_key <> '' then array[payee_key] else '{}'::text[] end)
-    into v_keys from transactions where id = p_id and user_id = v_uid for update;
+  select coalesce(nullif(match_keys, '{}'), case when payee_key <> '' then array[payee_key] else '{}'::text[] end), direction
+    into v_keys, v_dir from transactions where id = p_id and user_id = v_uid for update;
   if not found then raise exception 'transaction not found'; end if;
+  v_scope := case when v_dir = 'credit' then 'credit' else 'any' end;
 
   update transactions set status = 'transfer', category_id = null, filed_by = 'hand', filed_at = now()
     where id = p_id;
@@ -1239,17 +1263,21 @@ begin
 
   if p_remember and cardinality(v_keys) > 0 then
     foreach k in array v_keys loop
-      insert into payee_rules (user_id, match_key, category_id, is_transfer)
-        values (v_uid, k, null, true)
-        on conflict (user_id, match_key) do update set category_id = null, is_transfer = true
+      insert into payee_rules (user_id, match_key, category_id, is_transfer, applies_to)
+        values (v_uid, k, null, true, v_scope)
+        on conflict (user_id, match_key, applies_to) do update set category_id = null, is_transfer = true
         returning (xmax = 0) into v_new;
-      if v_new then v_created := v_created || k; end if;
+      if v_new then v_created := v_created || (case when v_scope = 'credit' then 'credit|' || k else k end); end if;
     end loop;
     with filed as (
-      update transactions set status = 'transfer', category_id = null, filed_by = 'rule', filed_at = now()
-        where user_id = v_uid and status = 'inbox' and id <> p_id
-          and (match_keys && v_keys or payee_key = any(v_keys))
-        returning id
+      update transactions t set status = 'transfer', category_id = null, filed_by = 'rule', filed_at = now()
+        where t.user_id = v_uid and t.status = 'inbox' and t.id <> p_id
+          and (t.match_keys && v_keys or t.payee_key = any(v_keys))
+          and (v_scope = 'any' or t.direction = 'credit')
+          and (v_scope = 'credit' or not (t.direction = 'credit' and exists (
+                select 1 from payee_rules r where r.user_id = v_uid and r.applies_to = 'credit'
+                  and (r.match_key = any(t.match_keys) or r.match_key = t.payee_key))))
+        returning t.id
     )
     select coalesce(array_agg(id), '{}') into v_more from filed;
     v_ids := v_ids || v_more;
@@ -1260,8 +1288,10 @@ end;
 $$;
 
 -- Undo: puts the owner's given payments back in the inbox and drops the
--- rules the filing created. Other people's ids and rules are untouched.
+-- rules the filing created: a bare key is an 'any' rule, 'credit|<key>' a
+-- credit rule. Other people's ids and rules are untouched.
 drop function if exists public.fn_unfile_transactions(uuid[], text);
+drop function if exists public.fn_unfile_transactions(uuid[], text[], text);
 create or replace function public.fn_unfile_transactions(p_ids uuid[], p_rule_keys text[])
 returns int
 language plpgsql
@@ -1278,7 +1308,10 @@ begin
     where user_id = v_uid and id = any(p_ids);
   get diagnostics v_n = row_count;
   if cardinality(p_rule_keys) > 0 then
-    delete from payee_rules where user_id = v_uid and match_key = any(p_rule_keys);
+    delete from payee_rules
+      where user_id = v_uid
+        and ((applies_to = 'any' and match_key = any(p_rule_keys))
+          or (applies_to = 'credit' and 'credit|' || match_key = any(p_rule_keys)));
   end if;
   return v_n;
 end;
@@ -1390,6 +1423,8 @@ stable
 security definer
 set search_path = public
 as $$
+declare
+  v_kind text;
 begin
   if p_direction not in ('debit', 'credit') then raise exception 'direction must be debit or credit'; end if;
   if p_amount_paise is null or p_amount_paise < 1 or p_amount_paise > 1000000000 then
@@ -1408,10 +1443,12 @@ begin
      or exists (select 1 from unnest(coalesce(p_match_keys, '{}')) k where char_length(k) not between 1 and 120) then
     raise exception 'too many or malformed payee keys';
   end if;
-  if p_category_id is not null and not exists (
-    select 1 from categories where id = p_category_id and user_id = p_uid and kind <> 'transfer'
-  ) then
-    raise exception 'category not found';
+  if p_category_id is not null then
+    select kind into v_kind from categories where id = p_category_id and user_id = p_uid and kind <> 'transfer';
+    if not found then raise exception 'category not found'; end if;
+    if v_kind = 'income' and p_direction <> 'credit' then
+      raise exception 'income categories are for money coming in';
+    end if;
   end if;
 end;
 $$;

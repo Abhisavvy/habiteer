@@ -13,11 +13,14 @@ import { today } from "@/features/trackables/today";
  * buttons, the rest behind "More", a new category, Transfer, or Skip. The
  * "Always file … here" switch is on by default, because a rule is what makes
  * the next payment from this payee cost zero taps.
+ *
+ * Money coming in gets income categories as the big buttons, one-tap
+ * suggestions for the common ones you don't have yet, and spending categories
+ * under More for refunds. A category typed here for a credit is an income one.
  */
 export function SortCard({
   txn,
-  top,
-  all,
+  choices,
   remaining,
   filesCount,
   busy,
@@ -28,8 +31,8 @@ export function SortCard({
   onOpen,
 }: {
   txn: InboxTxn;
-  top: Category[];
-  all: Category[];
+  /** From sortChoices(): big buttons, the More list, and income names to create in one tap. */
+  choices: { top: Category[]; rest: Category[]; suggestions: string[] };
   remaining: number;
   /** Payments that "Always file here" files in this tap, this one included. */
   filesCount: number;
@@ -37,7 +40,8 @@ export function SortCard({
   onFile: (categoryId: string, remember: boolean) => void;
   onTransfer: (remember: boolean) => void;
   onSkip: () => void;
-  onNewCategory: (name: string) => void;
+  /** Creates the category (income for a credit) and files this payment there; `remember` makes the rule. */
+  onNewCategory: (name: string, remember: boolean) => void;
   /** Opens the payment's detail: the bank's message, this payee's history, notes. */
   onOpen: () => void;
 }) {
@@ -46,7 +50,8 @@ export function SortCard({
   const [draft, setDraft] = useState("");
   const label = payeeLabel(txn.payeeRaw);
   const canRemember = txn.payeeKey !== "";
-  const rest = all.filter((c) => c.kind !== "transfer" && !top.some((t) => t.id === c.id));
+  const incoming = txn.direction === "credit";
+  const { top, rest, suggestions } = choices;
 
   return (
     <HardShadow style={s.card}>
@@ -74,8 +79,22 @@ export function SortCard({
         ))}
       </View>
 
+      {incoming && suggestions.length ? (
+        <View style={{ gap: 6 }}>
+          <Text style={s.hint}>{top.length ? "Or file it as new income:" : "Where did this money come from?"}</Text>
+          <View style={s.chipRow}>
+            {suggestions.map((name) => (
+              <Pressable key={name} style={[s.chip, s.chipNew]} disabled={busy} onPress={() => onNewCategory(name, remember && canRemember)} aria-label={`New income category ${name}`}>
+                <Text style={s.chipText}>+ {name}</Text>
+              </Pressable>
+            ))}
+          </View>
+        </View>
+      ) : null}
+
       {more ? (
         <View style={{ gap: 8 }}>
+          {incoming && rest.length ? <Text style={s.hint}>A refund? File it under what you bought. It comes off that spending.</Text> : null}
           <View style={s.chipRow}>
             {rest.map((c) => (
               <Pressable key={c.id} style={s.chip} disabled={busy} onPress={() => onFile(c.id, remember && canRemember)}>
@@ -88,13 +107,13 @@ export function SortCard({
               style={s.input}
               value={draft}
               onChangeText={setDraft}
-              placeholder="New category"
+              placeholder={incoming ? "New income category" : "New category"}
               placeholderTextColor="rgba(36,27,51,0.4)"
-              onSubmitEditing={() => draft.trim() && (onNewCategory(draft.trim()), setDraft(""))}
+              onSubmitEditing={() => draft.trim() && (onNewCategory(draft.trim(), remember && canRemember), setDraft(""))}
               returnKeyType="done"
               maxLength={30}
             />
-            <HardShadow style={[s.catBtn, { width: 64, flexBasis: 64 }]} disabled={!draft.trim()} onPress={() => (onNewCategory(draft.trim()), setDraft(""))}>
+            <HardShadow style={[s.catBtn, { width: 64, flexBasis: 64 }]} disabled={!draft.trim()} onPress={() => (onNewCategory(draft.trim(), remember && canRemember), setDraft(""))}>
               <Text style={s.catText}>Add</Text>
             </HardShadow>
           </View>
@@ -146,6 +165,7 @@ const s = StyleSheet.create({
   chipRow: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
   chip: { paddingHorizontal: 11, paddingVertical: 7, borderWidth: 2, borderColor: theme.color.ink, borderRadius: theme.radii.chip, backgroundColor: "#fff" },
   chipText: { fontSize: 13, color: theme.color.ink, fontFamily: fonts.display600 },
+  chipNew: { borderStyle: "dashed", backgroundColor: theme.color.paper },
   input: {
     flex: 1, height: 44, borderWidth: 2, borderColor: theme.color.ink, borderRadius: 10, paddingHorizontal: 12,
     backgroundColor: "#fff", fontFamily: fonts.display600, fontSize: 14, color: theme.color.ink,

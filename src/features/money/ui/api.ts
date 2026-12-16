@@ -104,7 +104,11 @@ export async function createCategory(name: string, kind: Category["kind"] = "exp
   return { id: r.id as string, name: r.name as string, color: r.color as string, kind: r.kind as Category["kind"] };
 }
 
-/** `createdRuleKeys` lists only the rules this filing made (not ones it moved); undo deletes those. */
+/**
+ * `createdRuleKeys` lists only the rules this filing made (not ones it moved);
+ * undo deletes those. A rule for money coming in arrives as "credit|<key>":
+ * pass the list back unchanged.
+ */
 export type FileResult = { filedIds: string[]; rule: boolean; createdRuleKeys: string[] };
 const toFileResult = (d: Record<string, unknown>): FileResult => ({
   filedIds: d.filed_ids as string[],
@@ -126,7 +130,7 @@ export async function markTransfer(id: string, remember: boolean): Promise<FileR
   return toFileResult(data);
 }
 
-/** Undo: back to the inbox, and drop the rules that filing created. */
+/** Undo: back to the inbox, and drop the rules that filing created (its `createdRuleKeys`, unchanged). */
 export async function unfileTransactions(ids: string[], ruleKeys: string[]): Promise<number> {
   const { data, error } = await supabase.rpc("fn_unfile_transactions", { p_ids: ids, p_rule_keys: ruleKeys });
   if (error) throw error;

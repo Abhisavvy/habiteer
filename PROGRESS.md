@@ -3333,3 +3333,52 @@ Plan: `PLAN-goals.md` (GO 2026-12-16, all four steps). "Sort the loot" pays 20; 
 - `GEMINI_API_KEY` set by the owner in the dashboard; `RECIPE_MODEL=gemini-3.6-flash`; the recipe function is deployed.
 - The first live call failed: the API rejects `responseFormat.text.mimeType = "application/json"` and names the field `response_format` in its error, so the fallback never fired. The fallback now matches either spelling and sends `responseMimeType` + `responseSchema`. Model errors are now logged as "recipe model: …" (never the key).
 - Live check with the test account: no sign-in gets 401; three options in about 10 s; the full recipe saved.
+
+## Income, and the test account that drifted (16 Dec)
+
+Plan: `PLAN-income.md` (GO 2026-12-16: separate in/out rules, plus a Money in list).
+
+### What shipped
+- **Income categories:** `categories.kind` takes `income`. Only credits can be filed or entered there. `fn_file_transaction` and `fn_check_manual_input` refuse a debit with "income categories are for money coming in".
+- **Rules by direction:** `payee_rules.applies_to` is `any` or `credit`, and the unique key is now (user, match_key, applies_to). One payee can be "Money back" when they pay you and "Food" when you pay them.
+  - The scope follows the payment's direction. Remembering a credit (into income, as a refund, or as a transfer) writes `credit` rules and bulk-files only credits.
+  - Remembering a debit writes `any` rules. Its bulk filing skips inbox credits that a credit rule claims. `fn_mark_transfer` follows the same rules.
+  - `rules_created` lists a credit rule as `credit|<key>`, and undo gets the list back unchanged. So `fn_unfile_transactions` keeps its two-argument signature, and even the old app's undo deletes only what it made.
+- **One rule picker:** `pickRule()` in `src/features/money/ingest/rules.ts`. A credit takes its credit rules first, then `any`; a debit takes only `any`. Within a scope the most specific key wins. Ingest, the replay, the rekey and the statement scripts all use it. The Deno adapter only fetches rows (`findRules`).
+- **Sort card:** a credit shows income categories as the big buttons. Salary, Interest, Cashback and Money back are one tap until they exist. Spending categories sit under More, as refunds. A category typed on a credit is an income one, and these taps honour the "Always file" switch. The "N payments now" count follows direction. A debit never sees income.
+- **Payment detail and cash entry** follow the same rules (`categoriesFor`). Switching a cash entry to a debit clears an income pick. A credit's buttons read "Don't count it" and "Count it again".
+- **Money tab:** a "Money in" list (`receivedByCategory`). It shows each income category, then savings coming back, then credits not sorted yet, which together make up Received. Refunds are listed last, because they already came off spending. The all-payments list shows money in for the current filter.
+
+### The two failing freeze-token tests
+- A run killed on 15 Dec left its funding habit (1,359 XP) on the test account. Every later run started 1,359 XP up, so the level-5 checks landed on level 6.
+- `sweepOrphanTestData()` now deletes every `[TEST]` trackable once, before the RPC suite. It also takes their completions, pledges, ledger rows and recipe links. All 8 freeze-token tests pass, and the account starts at 0 XP.
+
+### Statement check
+- A scheduled task runs on the 3rd to 7th of each month at 10:38 and 16:38 IST.
+- It looks for a statement in `imports/`, runs the dry `money:reconcile`, and reports the missed lines. With no statement, it reminds once a day.
+- It applies nothing without a yes.
+
+### Verification
+- Harness: 15 PGlite tests for the income SQL. I broke the scoping and the undo on purpose, and the tests caught both.
+- Cloud: 438 tests. Mac: 510 unit tests; `tsc` clean.
+- A separate reviewer read the diff. It found no blocker, and four of its findings are fixed:
+  - filing a credit as a refund or transfer no longer moves the payee's payment rule;
+  - the count now follows direction;
+  - the one-tap categories honour the switch;
+  - the old app's undo is now safe.
+- Live:
+  - Backup taken first.
+  - Migration `0014` (add `applies_to`, swap the unique key; reviewed) ran with constants, `rls.sql` and `rpc.sql` in one transaction, with post-checks.
+  - The 3 existing rules are `any`. RLS is on for every table. `fn_unfile_transactions` exists once and is `authenticated` only.
+  - `ingest` redeployed.
+- Live smoke test on the test account, cleaned up after:
+  - a debit into income is refused;
+  - an income filing files both credits and makes one credit rule;
+  - a debit filing files only the debit, and both rules coexist;
+  - undo removes only the credit rule.
+- Live suites: 75 tests (money and RPC) pass. The coin_rush test still expected 50 after the Goals change, so it now reads the reward from `constants.ts`.
+- APK built (arm64) with JDK 17. Gradle 8.14 rejects the JDK 25 that `.zshrc` sets last. The bundle has the new screens. Not yet seen on a device.
+
+### Open
+- A payee's cashback and its refunds share one credit rule. Re-file one by hand when they differ.
+- Categories are owner-writable, so a category's kind could be changed to income outside the app. A debit already ruled into it would then count as nothing. The app has no screen that changes a kind.

@@ -99,6 +99,13 @@
       "when": 1797401422142,
       "tag": "0013_common_misty_knight",
       "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1797405716194,
+      "tag": "0014_black_banshee",
+      "breakpoints": true
     }
   ]
 }
