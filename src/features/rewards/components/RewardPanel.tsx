@@ -5,6 +5,7 @@ import { theme } from "@/constants/theme";
 import { fonts } from "@/constants/fonts";
 import type { Reward } from "../api";
 import type { RewardFormValues } from "../schemas";
+import { SheetHeader } from "@/components/Modal";
 
 const EMOJI_CHOICES = ["🎁", "🍕", "🎮", "🎬", "🛍️", "🧁", "🏖️", "🎧", "📱", "☕"];
 
@@ -34,12 +35,7 @@ export function RewardPanel({
 
   return (
     <View style={styles.wrap}>
-      <View style={styles.headerRow}>
-        <Text style={styles.headerTitle}>{mode === "add" ? "New reward" : "Edit reward"}</Text>
-        <Pressable style={styles.closeBtn} onPress={onCancel} aria-label="Close">
-          <Text style={styles.closeBtnText}>✕</Text>
-        </Pressable>
-      </View>
+      <SheetHeader title={mode === "add" ? "New reward" : "Edit reward"} onClose={onCancel} />
 
       <HardShadow style={styles.panel}>
         <View style={styles.row}>
@@ -99,19 +95,6 @@ export function RewardPanel({
 
 const styles = StyleSheet.create({
   wrap: { gap: 14 },
-  headerRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
-  headerTitle: { fontSize: 24, color: theme.color.ink, fontFamily: fonts.heading, letterSpacing: 0.5, textTransform: "uppercase" },
-  closeBtn: {
-    width: 34,
-    height: 34,
-    borderWidth: 2.5,
-    borderColor: theme.color.ink,
-    backgroundColor: "#fff",
-    borderRadius: 9,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  closeBtnText: { fontWeight: "700", fontSize: 16, color: theme.color.ink, fontFamily: fonts.display700 },
   // Padding and gap only. The border, background and shadow live on the modal
   // sheet that wraps this form (components/Modal.tsx), so that the header row
   // and the Cancel/Save row — both siblings of this box, not children — sit

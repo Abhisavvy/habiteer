@@ -3,11 +3,16 @@ import { router } from "expo-router";
 import { ArrowLeft } from "lucide-react-native";
 import { HardShadow } from "@/components/HardShadow";
 import { theme } from "@/constants/theme";
+import { goBack } from "@/features/navigation/goBack";
 
-/** The square back arrow used on pushed screens. `onPress` defaults to router.back(). */
-export function BackButton({ onPress, label = "Back" }: { onPress?: () => void; label?: string }) {
+/**
+ * The square back arrow on every pushed screen. It goes back, or to `fallback`
+ * (the screen's parent, Today by default) when nothing is behind it, as when a
+ * widget, a link or a web refresh opened the screen.
+ */
+export function BackButton({ onPress, label = "Back", fallback }: { onPress?: () => void; label?: string; fallback?: string }) {
   return (
-    <HardShadow style={s.btn} onPress={onPress ?? (() => router.back())} aria-label={label}>
+    <HardShadow style={s.btn} onPress={onPress ?? (() => goBack(fallback, router))} aria-label={label}>
       <ArrowLeft size={18} strokeWidth={2.5} color={theme.color.ink} />
     </HardShadow>
   );

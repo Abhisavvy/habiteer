@@ -16,6 +16,8 @@ import {
 } from "@/features/money/ui/useMoney";
 import { statusText } from "@/features/money/ui/components/PaymentRow";
 import { m } from "@/features/money/ui/components/styles";
+import { PaperBackground } from "@/components/PaperBackground";
+import { goBack } from "@/features/navigation/goBack";
 
 type Toast = { key: number; label: string; undo: () => void };
 type Prev = Pick<InboxTxn, "status" | "categoryId">;
@@ -53,7 +55,7 @@ export default function PaymentDetail() {
     return (
       <View style={m.root}>
         <View style={[m.scroll, { flex: 0 }]}>
-          <BackButton />
+          <BackButton fallback="/money" />
           <Text style={m.error}>This payment is gone, or couldn't be loaded.</Text>
         </View>
       </View>
@@ -134,7 +136,7 @@ export default function PaymentDetail() {
   const onDelete = () =>
     Alert.alert("Delete this cash payment?", "It can't be undone.", [
       { text: "Keep it", style: "cancel" },
-      { text: "Delete", style: "destructive", onPress: () => deleteM.mutate(t.id, { onSuccess: () => router.back(), onError: fail }) },
+      { text: "Delete", style: "destructive", onPress: () => deleteM.mutate(t.id, { onSuccess: () => goBack("/money", router), onError: fail }) },
     ]);
 
   const noteChanged = note.trim() !== (t.note ?? "");
@@ -142,9 +144,10 @@ export default function PaymentDetail() {
 
   return (
     <View style={m.root}>
+      <PaperBackground id="payment-bg" />
       <ScrollView contentContainerStyle={m.scroll} keyboardShouldPersistTaps="handled">
         <View style={m.headerRow}>
-          <BackButton />
+          <BackButton fallback="/money" />
           <Text style={m.title}>Payment</Text>
         </View>
 
@@ -218,11 +221,11 @@ export default function PaymentDetail() {
           />
           {noteChanged ? (
             <HardShadow
-              style={m.button}
+              style={m.primary}
               disabled={noteM.isPending}
               onPress={() => noteM.mutate({ id: t.id, note }, { onError: fail })}
             >
-              <Text style={m.buttonText}>{noteM.isPending ? "Saving…" : "Save note"}</Text>
+              <Text style={m.primaryText}>{noteM.isPending ? "Saving…" : "Save note"}</Text>
             </HardShadow>
           ) : null}
         </HardShadow>
@@ -266,8 +269,8 @@ export default function PaymentDetail() {
 
         {manual ? (
           <View style={{ flexDirection: "row", gap: 10 }}>
-            <HardShadow style={[m.button, { flex: 1 }]} onPress={() => router.push({ pathname: "/money/add", params: { id: t.id } })}>
-              <Text style={m.buttonText}>Edit</Text>
+            <HardShadow style={[m.primary, { flex: 1 }]} onPress={() => router.push({ pathname: "/money/add", params: { id: t.id } })}>
+              <Text style={m.primaryText}>Edit</Text>
             </HardShadow>
             <HardShadow style={[m.button, { flex: 1, backgroundColor: theme.color.danger }]} disabled={deleteM.isPending} onPress={onDelete}>
               <Text style={[m.buttonText, { color: theme.on.danger }]}>Delete</Text>

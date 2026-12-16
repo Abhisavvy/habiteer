@@ -4,6 +4,7 @@ import { router } from "expo-router";
 import { HardShadow } from "@/components/HardShadow";
 import { BackButton } from "@/components/BackButton";
 import { Modal } from "@/components/Modal";
+import { CoinBadge } from "@/components/CoinBadge";
 import { theme } from "@/constants/theme";
 import { BUDGET_PLEDGE_STAKE_MAX } from "@/features/gamification/constants";
 import { useCoinBalanceQuery, useCompletionsQuery } from "@/features/completions/useCompletions";
@@ -22,6 +23,7 @@ import type { BudgetStatus, PledgeCheck } from "@/features/money/goals/api";
 import {
   useBudgetPledgesQuery, useBudgetStatusQuery, useCreateBudgetPledge, usePledgeChecks, useSavingsChecks, useSavingsGoalsQuery,
 } from "@/features/money/goals/useMoneyGoals";
+import { PaperBackground } from "@/components/PaperBackground";
 
 const STAKES = [10, 25, 50, 100, BUDGET_PLEDGE_STAKE_MAX];
 const STATE_COLOR: Record<BudgetState, string> = { ok: theme.color.success, warn: theme.color.gold, over: theme.color.danger };
@@ -64,11 +66,12 @@ export default function Goals() {
 
   return (
     <View style={m.root}>
+      <PaperBackground id="goals-bg" />
       <ScrollView contentContainerStyle={m.scroll}>
         <View style={m.headerRow}>
-          <BackButton />
+          <BackButton fallback="/money" />
           <Text style={m.title}>Goals</Text>
-          <Text style={m.label}>🪙 {coinsQ.data ?? 0}</Text>
+          <CoinBadge value={coinsQ.data ?? 0} />
         </View>
 
         {paidNow > 0 ? (
@@ -266,8 +269,8 @@ function PledgeSheet({
         <HardShadow style={[m.button, { flex: 1, backgroundColor: "#fff" }]} onPress={onCancel}>
           <Text style={m.buttonText}>Not now</Text>
         </HardShadow>
-        <HardShadow style={[m.button, { flex: 1 }, !can && { opacity: 0.4 }]} disabled={!can || busy} onPress={() => onConfirm(mo, stake)} haptic="medium">
-          <Text style={m.buttonText}>{busy ? "Staking…" : `Stake 🪙 ${stake}`}</Text>
+        <HardShadow style={[m.primary, { flex: 1 }, !can && { opacity: 0.4 }]} disabled={!can || busy} onPress={() => onConfirm(mo, stake)} haptic="medium">
+          <Text style={m.primaryText}>{busy ? "Staking…" : `Stake 🪙 ${stake}`}</Text>
         </HardShadow>
       </View>
     </View>

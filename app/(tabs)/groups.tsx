@@ -13,6 +13,7 @@ import { useMyGroupsQuery, useCreateGroup, useJoinGroup } from "@/features/group
 import { GroupCard } from "@/features/groups/components/GroupCard";
 import { CreateOrJoinPanel } from "@/features/groups/components/CreateOrJoinPanel";
 import { Modal } from "@/components/Modal";
+import { SCREEN_TITLE } from "@/constants/typography";
 
 export default function Groups() {
   const { data: completions } = useCompletionsQuery();
@@ -118,11 +119,11 @@ const INK = theme.color.ink;
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: theme.color.paper },
   header: { paddingHorizontal: 16, paddingTop: 54, paddingBottom: 12 },
-  title: { fontSize: 26, color: INK, letterSpacing: 0.5, fontFamily: fonts.heading },
+  title: SCREEN_TITLE,
   scroll: { paddingHorizontal: 14, paddingBottom: 40, gap: 14 },
   list: { gap: 12 },
   error: { textAlign: "center", marginTop: 40, color: INK, opacity: 0.7 },
-  emptyNote: { fontSize: 13, lineHeight: 19, color: INK, opacity: 0.6, textAlign: "center", marginTop: 8 },
+  emptyNote: { fontSize: 13, lineHeight: 19, color: INK, opacity: 0.6, textAlign: "center", marginTop: 8, fontFamily: fonts.display600 },
 
   joinPanel: {
     backgroundColor: "#EDE7FF",

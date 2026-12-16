@@ -25,6 +25,7 @@ import { MonthSwitcher } from "@/features/money/ui/components/MonthSwitcher";
 import { DayBars } from "@/features/money/ui/components/DayBars";
 import { PaymentRow } from "@/features/money/ui/components/PaymentRow";
 import { m } from "@/features/money/ui/components/styles";
+import { PaperBackground } from "@/components/PaperBackground";
 
 /** Payments of ₹2,000 or more are listed as big payments. */
 const BIG_PAYMENT_PAISE = 200000;
@@ -115,6 +116,7 @@ export default function MoneyTab() {
 
   return (
     <View style={m.root}>
+      <PaperBackground id="money-bg" />
       <ScrollView contentContainerStyle={m.scroll} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}>
         <View style={m.headerRow}>
           <Text style={m.title}>Money</Text>

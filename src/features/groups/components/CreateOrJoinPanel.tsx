@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { View, Text, TextInput, Pressable, StyleSheet } from "react-native";
 import { HardShadow } from "@/components/HardShadow";
+import { SheetHeader } from "@/components/Modal";
 import { theme } from "@/constants/theme";
 import { fonts } from "@/constants/fonts";
 import type { GroupFormValues } from "../schemas";
@@ -44,6 +45,7 @@ export function CreateOrJoinPanel({
 
   return (
     <HardShadow style={styles.panel}>
+      <SheetHeader title={mode === "join" ? "Join a group" : "Create a group"} onClose={onCancel} />
       <View style={styles.segmented}>
         {(["join", "create"] as const).map((m) => (
           <Pressable key={m} style={[styles.segment, mode === m && styles.segmentSelected]} onPress={() => setMode(m)}>

@@ -16,6 +16,7 @@ import { UnitToggle } from "@/features/money/ui/components/UnitToggle";
 import { ShareBar } from "@/features/money/ui/components/ShareBar";
 import { ShareRows, type ShareRow } from "@/features/money/ui/components/ShareRows";
 import { m } from "@/features/money/ui/components/styles";
+import { PaperBackground } from "@/components/PaperBackground";
 
 const OTHER = "#9A93A8";
 
@@ -60,9 +61,10 @@ export default function EarnScreen() {
 
   return (
     <View style={m.root}>
+      <PaperBackground id="earn-bg" />
       <ScrollView contentContainerStyle={m.scroll}>
         <View style={m.headerRow}>
-          <BackButton />
+          <BackButton fallback="/money" />
           <Text style={m.title}>Money in</Text>
           <MonthSwitcher month={month} latest={thisMonth} onChange={setMonth} />
         </View>

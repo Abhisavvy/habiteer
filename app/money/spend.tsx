@@ -16,6 +16,7 @@ import { UnitToggle } from "@/features/money/ui/components/UnitToggle";
 import { ShareBar } from "@/features/money/ui/components/ShareBar";
 import { ShareRows, type ShareRow } from "@/features/money/ui/components/ShareRows";
 import { m } from "@/features/money/ui/components/styles";
+import { PaperBackground } from "@/components/PaperBackground";
 
 /**
  * Spend overview (PLAN-category-share.md): the month's spending by category,
@@ -56,9 +57,10 @@ export default function SpendScreen() {
 
   return (
     <View style={m.root}>
+      <PaperBackground id="spend-bg" />
       <ScrollView contentContainerStyle={m.scroll}>
         <View style={m.headerRow}>
-          <BackButton />
+          <BackButton fallback="/money" />
           <Text style={m.title}>Spending</Text>
           <MonthSwitcher month={month} latest={thisMonth} onChange={setMonth} />
         </View>

@@ -13,6 +13,8 @@ import { m } from "@/features/money/ui/components/styles";
 import {
   useAddContribution, useArchiveSavingsGoal, useContributionsQuery, useDeleteContribution, useSaveSavingsGoal, useSavingsGoalsQuery,
 } from "@/features/money/goals/useMoneyGoals";
+import { PaperBackground } from "@/components/PaperBackground";
+import { goBack } from "@/features/navigation/goBack";
 
 /** Last day of the month `n` months from today: "in 6 months" means by the end of that month. */
 const monthsAhead = (todayStr: string, n: number) => monthBounds(shiftMonth(todayStr.slice(0, 7), n)).end;
@@ -64,7 +66,7 @@ export default function SavingsEditor() {
     paise !== null &&
     save.mutate(
       { id: editing ? id : undefined, g: { name, targetPaise: paise, startsOn: existing?.startsOn ?? todayStr, targetOn, categoryIds } },
-      { onSuccess: () => router.back(), onError: fail("save the goal") },
+      { onSuccess: () => goBack("/goals", router), onError: fail("save the goal") },
     );
   const toggleCat = (cid: string) => setCategoryIds((ids) => (ids.includes(cid) ? ids.filter((x) => x !== cid) : [...ids, cid]));
   const onNewCat = () =>
@@ -79,14 +81,15 @@ export default function SavingsEditor() {
   const onArchive = () =>
     Alert.alert(`Close "${existing?.name}"?`, "It leaves your goals. Titles it earned stay.", [
       { text: "Keep it", style: "cancel" },
-      { text: "Close it", style: "destructive", onPress: () => archive.mutate(id!, { onSuccess: () => router.back(), onError: fail("close it") }) },
+      { text: "Close it", style: "destructive", onPress: () => archive.mutate(id!, { onSuccess: () => goBack("/goals", router), onError: fail("close it") }) },
     ]);
 
   return (
     <View style={m.root}>
+      <PaperBackground id="saving-bg" />
       <ScrollView contentContainerStyle={m.scroll} keyboardShouldPersistTaps="handled">
         <View style={m.headerRow}>
-          <BackButton />
+          <BackButton fallback="/goals" />
           <Text style={m.title}>{editing ? "Savings goal" : "New savings goal"}</Text>
         </View>
 
@@ -123,14 +126,14 @@ export default function SavingsEditor() {
           </View>
           <View style={{ flexDirection: "row", gap: 8 }}>
             <TextInput style={[m.input, { flex: 1 }]} value={newCat} onChangeText={setNewCat} placeholder="New saving category, e.g. Trip fund" placeholderTextColor="rgba(36,27,51,0.35)" maxLength={30} />
-            <HardShadow style={[m.button, { width: 70 }]} disabled={!newCat.trim() || createCat.isPending} onPress={onNewCat}>
-              <Text style={m.buttonText}>Add</Text>
+            <HardShadow style={[m.primary, { width: 70 }]} disabled={!newCat.trim() || createCat.isPending} onPress={onNewCat}>
+              <Text style={m.primaryText}>Add</Text>
             </HardShadow>
           </View>
         </HardShadow>
 
-        <HardShadow style={[m.button, !ready && { opacity: 0.45 }]} disabled={!ready || save.isPending} onPress={onSave} haptic="medium">
-          <Text style={m.buttonText}>{save.isPending ? "Saving…" : editing ? "Save goal" : "Create goal"}</Text>
+        <HardShadow style={[m.primary, !ready && { opacity: 0.45 }]} disabled={!ready || save.isPending} onPress={onSave} haptic="medium">
+          <Text style={m.primaryText}>{save.isPending ? "Saving…" : editing ? "Save goal" : "Create goal"}</Text>
         </HardShadow>
 
         {editing ? (
@@ -143,7 +146,7 @@ export default function SavingsEditor() {
                 <TextInput style={[m.input, { flex: 1.4 }]} value={cNote} onChangeText={setCNote} placeholder="Note (optional)" placeholderTextColor="rgba(36,27,51,0.35)" maxLength={140} />
               </View>
               <HardShadow
-                style={[m.button, cPaise === null && { opacity: 0.45 }]}
+                style={[m.primary, cPaise === null && { opacity: 0.45 }]}
                 disabled={cPaise === null || addContrib.isPending}
                 onPress={() =>
                   cPaise !== null &&
@@ -153,7 +156,7 @@ export default function SavingsEditor() {
                   )
                 }
               >
-                <Text style={m.buttonText}>Add amount</Text>
+                <Text style={m.primaryText}>Add amount</Text>
               </HardShadow>
               {(contribQ.data ?? []).map((c) => (
                 <View key={c.id} style={m.row}>

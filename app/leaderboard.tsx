@@ -10,6 +10,7 @@ import { useLeaderboardQuery, useMyLeagueQuery, useSyncLeagueOnMount } from "@/f
 import { weekStart, type ISODate } from "@/features/gamification/dates";
 import { LEAGUE_PROMOTE_TOP, LEAGUE_RELEGATE_BOTTOM, type LeagueTier } from "@/features/gamification/constants";
 import { avatarColorFor, titleFor } from "@/features/cosmetics/catalog";
+import { SCREEN_TITLE } from "@/constants/typography";
 
 const TIER_COLORS: Record<LeagueTier, string> = {
   bronze: "#C58E4A",
@@ -120,7 +121,7 @@ export default function Leaderboard() {
     <View style={styles.root}>
       <Halftone color={theme.color.ink} opacity={0.1} id="board-bg" />
       <View style={[styles.header, { flexDirection: "row", alignItems: "center", gap: 12 }]}>
-        <BackButton />
+        <BackButton fallback="/profile" />
         <Text style={styles.title}>LEAGUE</Text>
       </View>
 
@@ -178,7 +179,7 @@ const INK = theme.color.ink;
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: theme.color.paper },
   header: { paddingHorizontal: 16, paddingTop: 54, paddingBottom: 12 },
-  title: { fontSize: 26, color: INK, letterSpacing: 0.5, fontFamily: fonts.heading },
+  title: SCREEN_TITLE,
   scroll: { paddingHorizontal: 14, paddingBottom: 40, gap: 12 },
 
   banner: {

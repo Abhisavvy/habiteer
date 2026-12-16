@@ -11,6 +11,8 @@ import { useCategoriesQuery } from "@/features/money/ui/useMoney";
 import { m } from "@/features/money/ui/components/styles";
 import { useBudgetStatusQuery, useDeleteBudget, useSaveBudget } from "@/features/money/goals/useMoneyGoals";
 import { budgetLabel } from "@/features/money/goals/derived";
+import { PaperBackground } from "@/components/PaperBackground";
+import { goBack } from "@/features/navigation/goBack";
 
 /** Add or edit a monthly budget (`?id=`): one spending category, every card payment, or a cap on all spending. */
 export default function BudgetEditor() {
@@ -47,7 +49,7 @@ export default function BudgetEditor() {
     paise !== null &&
     save.mutate(
       { id: editing ? id : undefined, b: { name, categoryId, instrument, amountPaise: paise } },
-      { onSuccess: () => router.back(), onError: (e: Error) => Alert.alert("Couldn't save the budget", e.message) },
+      { onSuccess: () => goBack("/goals", router), onError: (e: Error) => Alert.alert("Couldn't save the budget", e.message) },
     );
   const onDelete = () =>
     Alert.alert(`Delete the ${name} budget?`, "Past pledges on it keep their record.", [
@@ -55,15 +57,16 @@ export default function BudgetEditor() {
       {
         text: "Delete",
         style: "destructive",
-        onPress: () => remove.mutate(id!, { onSuccess: () => router.back(), onError: (e: Error) => Alert.alert("Couldn't delete it", e.message) }),
+        onPress: () => remove.mutate(id!, { onSuccess: () => goBack("/goals", router), onError: (e: Error) => Alert.alert("Couldn't delete it", e.message) }),
       },
     ]);
 
   return (
     <View style={m.root}>
+      <PaperBackground id="budget-bg" />
       <ScrollView contentContainerStyle={m.scroll} keyboardShouldPersistTaps="handled">
         <View style={m.headerRow}>
-          <BackButton />
+          <BackButton fallback="/goals" />
           <Text style={m.title}>{editing ? "Edit budget" : "Add budget"}</Text>
         </View>
 
@@ -101,8 +104,8 @@ export default function BudgetEditor() {
           {paise !== null ? <Text style={m.muted}>{formatRupees(paise)} a month, about {formatRupees(Math.round(paise / 30))} a day.</Text> : null}
         </HardShadow>
 
-        <HardShadow style={[m.button, !ready && { opacity: 0.45 }]} disabled={!ready || save.isPending} onPress={onSave} haptic="medium">
-          <Text style={m.buttonText}>{save.isPending ? "Saving…" : editing ? "Save budget" : "Add budget"}</Text>
+        <HardShadow style={[m.primary, !ready && { opacity: 0.45 }]} disabled={!ready || save.isPending} onPress={onSave} haptic="medium">
+          <Text style={m.primaryText}>{save.isPending ? "Saving…" : editing ? "Save budget" : "Add budget"}</Text>
         </HardShadow>
         {editing ? (
           <HardShadow style={[m.button, { backgroundColor: theme.color.danger }]} disabled={remove.isPending} onPress={onDelete}>

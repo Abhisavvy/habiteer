@@ -1,6 +1,5 @@
 import { View, Text, StyleSheet, ScrollView, ActivityIndicator, Alert } from "react-native";
-import { router } from "expo-router";
-import { ArrowLeft, Lock, Check } from "lucide-react-native";
+import { Lock, Check } from "lucide-react-native";
 import { HardShadow } from "@/components/HardShadow";
 import { EquipPop } from "@/components/EquipPop";
 import { Halftone } from "@/components/Halftone";
@@ -10,6 +9,8 @@ import { useProfileQuery, useTitleGrantsQuery, useEquipCosmetic } from "@/featur
 import { useCompletionsQuery } from "@/features/completions/useCompletions";
 import { overallProgress } from "@/features/completions/derived";
 import { AVATAR_COLORS, TITLES, CARD_SKINS } from "@/features/cosmetics/catalog";
+import { SCREEN_TITLE } from "@/constants/typography";
+import { BackButton } from "@/components/BackButton";
 
 export default function Cosmetics() {
   const { data: profile } = useProfileQuery();
@@ -32,9 +33,7 @@ export default function Cosmetics() {
       <Halftone color={theme.color.ink} opacity={0.1} id="cosmetics-bg" />
       <ScrollView contentContainerStyle={styles.scroll}>
         <View style={styles.headerRow}>
-          <HardShadow style={styles.backBtn} onPress={() => router.back()} aria-label="Back">
-            <ArrowLeft size={18} strokeWidth={2.5} color={theme.color.ink} />
-          </HardShadow>
+          <BackButton fallback="/profile" />
           <Text style={styles.title}>COSMETICS</Text>
         </View>
 
@@ -142,22 +141,7 @@ const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: theme.color.paper },
   scroll: { paddingHorizontal: 16, paddingTop: 54, paddingBottom: 40, gap: 15 },
   headerRow: { flexDirection: "row", alignItems: "center", gap: 12 },
-  backBtn: {
-    width: 36,
-    height: 36,
-    borderWidth: theme.border,
-    borderColor: theme.color.ink,
-    backgroundColor: "#fff",
-    borderRadius: 10,
-    alignItems: "center",
-    justifyContent: "center",
-    shadowColor: theme.color.ink,
-    shadowOffset: { width: 2, height: 2 },
-    shadowOpacity: 1,
-    shadowRadius: 0,
-    elevation: 2,
-  },
-  title: { fontSize: 24, color: theme.color.ink, letterSpacing: 0.5, fontFamily: fonts.heading },
+  title: SCREEN_TITLE,
   sectionLabel: {
     fontWeight: "700",
     fontSize: 10,

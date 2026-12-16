@@ -12,7 +12,10 @@ import type { MoneyWidgetSnapshot } from "./lifeSnapshot";
 export function SortWidget({ snapshot, dark }: { snapshot: MoneyWidgetSnapshot | null; dark?: boolean }) {
   const p = widgetPalette(dark);
   const n = snapshot?.toSort ?? null;
-  const title = n === null ? "OPEN HABITEER" : n === 0 ? "ALL SORTED ✓" : `${n} TO SORT`;
+  // The count goes big with a small label beside it, so both fit next to the quest
+  // badge in one 3×1 row (a stacked label was clipped by the row height on a phone).
+  const big = n === null ? "—" : n === 0 ? "✓" : String(n);
+  const small = n === null ? "OPEN HABITEER" : n === 0 ? "ALL SORTED" : "TO SORT";
   const q = snapshot?.sortQuest ?? null;
   const badge = q ? (q.claimed ? "LOOT ✓" : `${Math.min(q.progress, q.goal)}/${q.goal} · +${q.reward}🪙`) : null;
 
@@ -20,8 +23,9 @@ export function SortWidget({ snapshot, dark }: { snapshot: MoneyWidgetSnapshot |
     <WidgetCardFrame dark={dark} contentPadding={9} rootUri="habiteer://money/sort">
       <FlexWidget style={{ width: "match_parent", height: "match_parent", flexDirection: "row", alignItems: "center" }}>
         <TextWidget text="💸" style={{ fontSize: 18, marginRight: 8 }} />
-        <FlexWidget style={{ flex: 1 }}>
-          <TextWidget text={title} style={{ fontSize: 18, fontFamily: FONT.heading, color: p.text }} maxLines={1} />
+        <FlexWidget style={{ flex: 1, flexDirection: "row", alignItems: "center" }}>
+          <TextWidget text={big} style={{ fontSize: 20, fontFamily: FONT.heading, color: p.text, marginRight: 6 }} maxLines={1} />
+          <TextWidget text={small} style={{ fontSize: 10, fontFamily: FONT.mono, color: p.textFaded }} maxLines={1} />
         </FlexWidget>
         {badge ? (
           <FlexWidget

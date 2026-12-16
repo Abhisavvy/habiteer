@@ -30,6 +30,8 @@ import { PantryChips } from "@/features/recipes/components/PantryChips";
 import { PrefsSheet } from "@/features/recipes/components/PrefsSheet";
 import { RecipeView } from "@/features/recipes/components/RecipeView";
 import { r } from "@/features/recipes/components/styles";
+import { SCREEN_TITLE } from "@/constants/typography";
+import { PaperBackground } from "@/components/PaperBackground";
 
 /** The recipe being read: a fresh one from the model, or a saved one from "Cook again". */
 type Open = { id: string; recipe: Recipe };
@@ -174,6 +176,7 @@ export default function Recipes() {
 
   return (
     <View style={styles.root}>
+      <PaperBackground id="food-bg" />
       <ScrollView ref={scroll} contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
         <View style={styles.headerRow}>
           {open ? (
@@ -316,7 +319,7 @@ const styles = StyleSheet.create({
     shadowRadius: 0,
     elevation: 2,
   },
-  title: { flex: 1, fontSize: 22, color: theme.color.ink, fontFamily: fonts.display700 },
+  title: { flex: 1, ...SCREEN_TITLE },
   section: { fontSize: 15, color: theme.color.ink, fontFamily: fonts.mono700 },
   error: { fontSize: 14, color: theme.color.danger, fontFamily: fonts.display700, textAlign: "center" },
 });

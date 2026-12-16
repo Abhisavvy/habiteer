@@ -3525,3 +3525,49 @@ The owner asked to see categories by percentage, with a switch in the same card,
 
 ### Verification
 - Unit tests for shares, spendParts, earnParts, spendCounts and distinctColors. Live web: the card's % view, Spending (Dec) and Money in (Nov) checked in Chrome.
+
+## Phone test pass and UI consistency (16 Dec, evening)
+
+The owner connected his phone (Android, HyperOS) and asked for the widgets to be added and tested, and for every tab's cards, screens and pop-ups to be checked for consistency. Plan: `PLAN-ui-consistency.md`. GO 2026-12-16.
+
+### Data
+- The statement check stored the 48 lines from 1 to 15 Sep that were not in Habiteer. Rules filed some; the rest went to the inbox.
+- The seeded known balance is now covered from 1 Sep. Working back from it lands exactly on the statement's opening balance.
+
+### Fixes found on the phone
+- **Form pop-ups cut off.** The sheet's `maxHeight: "88%"` resolved against its auto-height wrapper, so every short form lost its bottom 12%, which hid New reward's buttons. The cap is now taken from the window height.
+- **Sort widget.** The 3x1 title was cut off ("26 TO"). The count and "TO SORT" now sit side by side.
+- **Widget frame.** The dotted fill was a square image under a rounded border, and it showed past the border. It is now rounded and set inside the border.
+- **Today's sort card** said the busiest payees go first. It now says latest first.
+- **Pop-ups and the tab bar.** While a pop-up is open on the screen you're on, the tab bar dims, takes no taps, and hides its "+" (`useOverlays`).
+  - Android's Back button now closes the pop-up. Before, it left the screen with the pop-up still open behind it.
+  - A pop-up left open on another tab doesn't dim this tab's bar.
+
+### Consistency (one shared source each)
+- `SCREEN_TITLE`: every screen title is the comic font in capitals. That includes Money, Food, Quests, Goals, the forms and Payments. Profile gains a title.
+- `CARD_TITLE` and `SECTION_LABEL`: card headings and small labels use Space Grotesk. Mono stays for numbers.
+- Money and goals screens: `m.primary` is the violet main button, and `m.button` is now the white secondary. Gold stays for coins and selected chips.
+- `CoinBadge`: one gold pill on Today, Rewards and Goals.
+- `PaperBackground`: the dotted paper on the 13 screens that lacked it.
+- `SheetHeader`: the comic title and close button shared by the New habit, New reward and Groups pop-ups.
+- Rewards has an empty state, like Groups.
+
+### Verification
+- Unit tests for `useOverlays`. tsc clean, 661 unit tests.
+- Release APK installed on the phone. A screenshot sweep covered every tab, screen and pop-up.
+- Checked on the phone: pop-up dimming, Back closing a pop-up, the bar coming back afterwards, and New reward's buttons.
+- The four new widgets were added to the home screen.
+
+### Open
+- Widget taps were not tested by automation. The launcher's edge pages lead into the phone's feed, so the owner taps them by hand.
+- League turned off for now (owner, 16 Dec): its Profile link is gone, and its screen and data stay. The test accounts it showed no longer matter.
+
+## Back that always works (16 Dec, night)
+
+The owner reported that Back did nothing in some places.
+
+- **Cause.** A screen opened directly (a widget, a reminder, a web link) has nothing under it, so `router.back()` had nowhere to go.
+- **Fix.** `goBack(fallback, nav)` goes back when it can, and otherwise replaces to a parent: `/money` for payment screens, `/goals` for budget and saving, `/profile` for its sub-screens, `/groups` for a group. Every Back button and every after-save return uses it. Tested.
+- Quests, Stats, Cosmetics and a group's page now use the shared `BackButton`.
+- Verified on the phone and on the web: Back on a directly opened `/money/balance` lands on Money.
+

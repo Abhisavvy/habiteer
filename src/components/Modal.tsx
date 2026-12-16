@@ -1,14 +1,20 @@
 import { createContext, useContext, useEffect, useRef, useState } from "react";
+import { NavigationContext } from "@react-navigation/native";
 import type { ReactNode } from "react";
-import { View, Text, Pressable, Animated, StyleSheet, ScrollView } from "react-native";
+import { View, Text, Pressable, Animated, StyleSheet, ScrollView, useWindowDimensions, BackHandler } from "react-native";
 import { HardShadow, type HapticKind } from "@/components/HardShadow";
 import { theme } from "@/constants/theme";
 import { fonts } from "@/constants/fonts";
 import { getReduceMotionCached } from "@/hooks/useReduceMotion";
+import { useOverlays } from "@/features/navigation/overlays";
 
 const SCRIM_FADE_MS = 220;
 const CARD_SPRING = { toValue: 1, useNativeDriver: true, damping: 16, stiffness: 220, mass: 0.9 };
 const EXIT_MS = 180;
+/** The backdrop behind every pop-up; the tab bar uses it too while one is open. */
+export const SCRIM_TINT = "rgba(26,21,35,0.72)";
+/** Share of the window a form sheet may fill before it scrolls. */
+const SHEET_MAX_SHARE = 0.88;
 
 // Most concrete modals are conditionally MOUNTED by their parent (`{x &&
 // <FooModal visible .../>}`, e.g. DeleteConfirmModal/RedeemConfirmModal) —
@@ -56,6 +62,11 @@ export function Modal({
   variant?: "dialog" | "sheet";
 }) {
   const reduceMotion = getReduceMotionCached();
+  // The sheet's height cap in pixels. A "%" maxHeight resolves against the
+  // auto-height wrapper above it, which cut short forms off mid-button
+  // (New reward's Cancel/Add, seen on a phone 16 Dec).
+  const sheetMaxHeight = Math.round(useWindowDimensions().height * SHEET_MAX_SHARE);
+  const pushOverlay = useOverlays((s) => s.push);
   const scrimAnim = useRef(new Animated.Value(0)).current;
   const cardAnim = useRef(new Animated.Value(0)).current;
   // Most of the 6 concrete modals are conditionally MOUNTED (`{x && <Foo
@@ -99,6 +110,38 @@ export function Modal({
     });
   };
 
+  // Whether this pop-up's screen is the one on show. Tabs stay mounted, so a
+  // pop-up left open on another tab must not dim this tab's bar.
+  const navigation = useContext(NavigationContext);
+  const [focused, setFocused] = useState(() => navigation?.isFocused() ?? true);
+  useEffect(() => {
+    if (!navigation) return;
+    setFocused(navigation.isFocused());
+    const offFocus = navigation.addListener("focus", () => setFocused(true));
+    const offBlur = navigation.addListener("blur", () => setFocused(false));
+    return () => {
+      offFocus();
+      offBlur();
+    };
+  }, [navigation]);
+
+  // Tell the tab bar a pop-up is showing here, so it dims and stops taking
+  // taps (it lives outside the screen, where this backdrop can't reach).
+  const showing = visible && !closed;
+  useEffect(() => (showing && focused ? pushOverlay() : undefined), [showing, focused, pushOverlay]);
+
+  // Android's back button closes the pop-up, rather than leaving the screen
+  // with the pop-up still open behind it.
+  useEffect(() => {
+    if (!showing || !focused) return;
+    const sub = BackHandler.addEventListener("hardwareBackPress", () => {
+      animateOutThenCall(onRequestClose);
+      return true;
+    });
+    return () => sub.remove();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [showing, focused, onRequestClose]);
+
   if (!visible || closed) return null;
 
   return (
@@ -125,7 +168,7 @@ export function Modal({
             //
             // `bounces={false}` so a short form doesn't rubber-band, which reads
             // as the card being loose.
-            <View style={styles.sheet}>
+            <View style={[styles.sheet, { maxHeight: sheetMaxHeight }]}>
               {/* No onStartShouldSetResponder here. A View claiming the
                   responder on touch-start swallows drags before the ScrollView
                   sees them, which made scrolling feel unreliable. It also isn't
@@ -150,6 +193,21 @@ export function Modal({
         </Animated.View>
       </View>
     </ModalExitContext.Provider>
+  );
+}
+
+/**
+ * The header every form sheet opens with (PLAN-ui-consistency.md §6): its
+ * title in the comic font, and a ✕ that closes it.
+ */
+export function SheetHeader({ title, onClose }: { title: string; onClose: () => void }) {
+  return (
+    <View style={styles.sheetHeader}>
+      <Text style={styles.sheetTitle} numberOfLines={1}>{title}</Text>
+      <Pressable style={styles.sheetClose} onPress={onClose} aria-label="Close" hitSlop={8}>
+        <Text style={styles.sheetCloseText}>✕</Text>
+      </Pressable>
+    </View>
   );
 }
 
@@ -246,7 +304,7 @@ const styles = StyleSheet.create({
     padding: 24,
     zIndex: 50,
   },
-  scrimTint: { backgroundColor: "rgba(26,21,35,0.72)" },
+  scrimTint: { backgroundColor: SCRIM_TINT },
   card: {
     width: "100%",
     maxWidth: 320,
@@ -263,12 +321,11 @@ const styles = StyleSheet.create({
     shadowRadius: 0,
     elevation: 5,
   },
-  /** `maxHeight` is what stops a tall form running off the top and bottom of
-   *  the screen; the shadow needs a little room, hence the padding. */
+  /** The height cap (set inline from the window) is what stops a tall form
+   *  running off the top and bottom of the screen. */
   sheet: {
     width: "100%",
     maxWidth: 460,
-    maxHeight: "88%",
     backgroundColor: theme.color.surface,
     borderWidth: theme.border,
     borderColor: theme.color.ink,
@@ -280,6 +337,19 @@ const styles = StyleSheet.create({
     elevation: 5,
   },
   sheetContent: { padding: 18, gap: 14 },
+  sheetHeader: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12 },
+  sheetTitle: { flexShrink: 1, fontSize: 24, color: theme.color.ink, fontFamily: fonts.heading, letterSpacing: 0.5, textTransform: "uppercase" },
+  sheetClose: {
+    width: 34,
+    height: 34,
+    borderWidth: 2.5,
+    borderColor: theme.color.ink,
+    backgroundColor: "#fff",
+    borderRadius: 9,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  sheetCloseText: { fontWeight: "700", fontSize: 16, color: theme.color.ink, fontFamily: fonts.display700 },
   bareIcon: { fontSize: 40 },
   iconBadge: {
     width: 52,
