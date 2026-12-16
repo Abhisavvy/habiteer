@@ -6,7 +6,7 @@ import { fonts } from "@/constants/fonts";
 import { today } from "@/features/trackables/today";
 import { addDays } from "@/features/gamification/dates";
 import { GOAL_STAKE_MIN, GOAL_TARGET_MIN, GOAL_CHECKPOINT_COUNT } from "@/features/gamification/constants";
-import { maxAchievableInWindow, checkpointThreshold, checkpointPayoutTotal, completionBonus } from "../derived";
+import { maxAchievableInWindow, checkpointThreshold, checkpointPayoutTotal, completionBonus, stepStake } from "../derived";
 import type { Trackable } from "@/features/trackables/api";
 import type { GoalFormValues } from "../api";
 
@@ -110,12 +110,12 @@ export function GoalPanel({
         <View style={styles.stepper}>
           <Pressable
             style={styles.stepperBtn}
-            onPress={() => setStakedCoins((v) => Math.max(GOAL_STAKE_MIN, v - STAKE_STEP))}
+            onPress={() => setStakedCoins((v) => stepStake(v, -STAKE_STEP))}
           >
             <Text style={styles.stepperBtnText}>−</Text>
           </Pressable>
           <Text style={styles.stepperValue}>🪙 {stakedCoins}</Text>
-          <Pressable style={styles.stepperBtn} onPress={() => setStakedCoins((v) => v + STAKE_STEP)}>
+          <Pressable style={styles.stepperBtn} onPress={() => setStakedCoins((v) => stepStake(v, STAKE_STEP))}>
             <Text style={styles.stepperBtnText}>＋</Text>
           </Pressable>
         </View>

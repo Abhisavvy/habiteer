@@ -14,7 +14,7 @@ WebBrowser.maybeCompleteAuthSession();
 
 const GOOGLE_REDIRECT_TO = "habiteer://";
 
-/** Email/password sign-in & sign-up, plus Google OAuth. */
+/** Email/password sign-in, plus Google OAuth. No sign-up: accounts are invite-only. */
 export default function SignIn() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -35,23 +35,15 @@ export default function SignIn() {
     };
   }, []);
 
-  const withEmail = async (mode: "in" | "up") => {
+  // Sign-in only. Sign-ups are closed (review batch 1): an open sign-up let any
+  // stranger get forwarder tokens and Gemini calls on this project. New
+  // accounts are added from the Supabase dashboard while Habiteer is invite-only.
+  const withEmail = async () => {
     setBusy(true);
     try {
-      const { data, error } =
-        mode === "in"
-          ? await supabase.auth.signInWithPassword({ email, password })
-          : await supabase.auth.signUp({ email, password });
-      if (error) Alert.alert(mode === "in" ? "Sign-in failed" : "Sign-up failed", error.message);
-      // Only tell someone to check their email if a confirmation is ACTUALLY
-      // pending. When the project has email confirmation off, signUp returns a
-      // session and they are already signed in — the old unconditional message
-      // sent them off to tap a link that was never sent, which reads exactly
-      // like the sign-up having failed. onAuthStateChange handles the
-      // navigation, so the success path needs no alert at all.
-      else if (mode === "up" && !data.session) {
-        Alert.alert("Check your email", "We sent a confirmation link — tap it, then sign in.");
-      }
+      const { error } = await supabase.auth.signInWithPassword({ email, password });
+      // onAuthStateChange handles the navigation, so success needs no alert.
+      if (error) Alert.alert("Sign-in failed", error.message);
     } finally {
       setBusy(false);
     }
@@ -139,17 +131,13 @@ export default function SignIn() {
           </View>
         </View>
 
-        <HardShadow style={styles.signInBtn} disabled={busy} onPress={() => withEmail("in")}>
+        <HardShadow style={styles.signInBtn} disabled={busy} onPress={withEmail}>
           {busy ? <ActivityIndicator color="#fff" /> : <Text style={styles.signInText}>Sign in</Text>}
-        </HardShadow>
-
-        <HardShadow style={styles.createBtn} disabled={busy} onPress={() => withEmail("up")}>
-          <Text style={styles.createText}>Create account</Text>
         </HardShadow>
 
         {/* Hidden entirely when the project has no Google provider — a button
             that is guaranteed to error is worse than no button. The divider goes
-            with it, or an orphan "or" is left dangling under Create account. */}
+            with it, or an orphan "or" is left dangling under Sign in. */}
         {googleEnabled && (
           <>
             <View style={styles.dividerRow}>
@@ -230,21 +218,6 @@ const styles = StyleSheet.create({
     elevation: 5,
   },
   signInText: { fontWeight: "700", fontSize: 17, color: "#fff", fontFamily: fonts.display700 },
-  createBtn: {
-    height: 52,
-    backgroundColor: "#fff",
-    borderWidth: theme.border,
-    borderColor: theme.color.ink,
-    borderRadius: 12,
-    alignItems: "center",
-    justifyContent: "center",
-    shadowColor: theme.color.ink,
-    shadowOffset: { width: 5, height: 5 },
-    shadowOpacity: 1,
-    shadowRadius: 0,
-    elevation: 5,
-  },
-  createText: { fontWeight: "700", fontSize: 16, color: theme.color.ink, fontFamily: fonts.display700 },
   dividerRow: { flexDirection: "row", alignItems: "center", gap: 12, marginVertical: 2 },
   dividerLine: { flex: 1, height: 2, backgroundColor: "rgba(26,21,35,0.15)" },
   dividerText: { fontWeight: "600", fontSize: 12, color: "rgba(26,21,35,0.45)", fontFamily: fonts.display600 },

@@ -5,6 +5,13 @@ export type Difficulty = keyof typeof DIFFICULTY_BASE;
 /** Tasks (one-off) pay this fraction of a same-effort habit's base coins. */
 export const TASK_COIN_DISCOUNT = 0.75;
 
+/**
+ * Ceiling on a habit's user-set coin value: about 3× a hard habit's default.
+ * Enforced in SQL as a CHECK on trackables (coin_value_max()), because the
+ * server pays this number straight into the ledger on every completion.
+ */
+export const COIN_VALUE_MAX = 100;
+
 /** Streak combo tiers (in satisfied periods). Applies to XP only. */
 export const COMBO_TIERS = [
   { min: 30, mult: 3 },
@@ -113,6 +120,13 @@ export const GOAL_CHECKPOINT_COUNT = 4;
 export const GOAL_BONUS_PCT = 0.5;
 /** Smallest stake worth the ceremony — also the floor for earning the title. */
 export const GOAL_STAKE_MIN = 10;
+/**
+ * Cap on one habit pledge's stake. Finishing pays the stake back plus
+ * GOAL_BONUS_PCT, so an uncapped stake turns the bonus into a coin multiplier.
+ * Same cap as BUDGET_PLEDGE_STAKE_MAX, so both pledge kinds pay alike.
+ * Enforced in fn_create_pledge and as a CHECK on goals (goal_stake_max()).
+ */
+export const GOAL_STAKE_MAX = 200;
 /** Hard floor on a pledge's target, enforced in SQL as a CHECK.
  *
  * This is a coin-printer guard, not ergonomics: checkpoint i's threshold is

@@ -99,12 +99,22 @@ const config: ExpoConfig = {
       backgroundImage: "./assets/adaptive-icon-background.png",
       monochromeImage: "./assets/adaptive-icon-monochrome.png",
     },
+    // Review batch 1: the app plays sounds but never records, reads shared
+    // storage or draws over other apps. Expo's template and libraries add
+    // these by default; blocking them strips them from the merged manifest.
+    blockedPermissions: [
+      "android.permission.RECORD_AUDIO",
+      "android.permission.READ_EXTERNAL_STORAGE",
+      "android.permission.WRITE_EXTERNAL_STORAGE",
+      "android.permission.SYSTEM_ALERT_WINDOW",
+    ],
   },
   plugins: [
     "expo-router",
     "expo-secure-store",
     "expo-font",
-    "expo-audio",
+    // Playback only (SFX): no microphone permission on either platform.
+    ["expo-audio", { microphonePermission: false, recordAudioAndroid: false }],
     [
       "expo-notifications",
       {

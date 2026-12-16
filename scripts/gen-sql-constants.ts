@@ -18,6 +18,8 @@ import {
   GOAL_CHECKPOINT_COUNT,
   GOAL_BONUS_PCT,
   GOAL_STAKE_MIN,
+  GOAL_STAKE_MAX,
+  COIN_VALUE_MAX,
   GOAL_TARGET_MIN,
   GOAL_MIN_WINDOW_DAYS,
   BUDGET_CHECKPOINT_DAYS,
@@ -292,6 +294,27 @@ immutable
 set search_path = public, pg_catalog
 as $$
   select ${GOAL_STAKE_MIN};
+$$;
+
+-- Cap on one habit pledge's stake: fn_create_pledge rejects above it, and
+-- goals_staked_coins_max CHECKs it (rls.sql).
+create or replace function public.goal_stake_max()
+returns int
+language sql
+immutable
+set search_path = public, pg_catalog
+as $$
+  select ${GOAL_STAKE_MAX};
+$$;
+
+-- Ceiling on a habit's coin value; trackables_coin_value_range CHECKs it (rls.sql).
+create or replace function public.coin_value_max()
+returns int
+language sql
+immutable
+set search_path = public, pg_catalog
+as $$
+  select ${COIN_VALUE_MAX};
 $$;
 
 create or replace function public.goal_target_min()

@@ -3571,3 +3571,31 @@ The owner reported that Back did nothing in some places.
 - Quests, Stats, Cosmetics and a group's page now use the shared `BackButton`.
 - Verified on the phone and on the web: Back on a directly opened `/money/balance` lands on Money.
 
+## Review batch 1: close the doors (16 Dec, night)
+
+From the code review (Claude Doc "Habiteer code review", batch 1). Owner's GO 2026-12-16. Tests first, then one transaction on the live DB.
+
+### Database (applied after `npm run db:backup`)
+- **League view dropped.** `weekly_leaderboard` returned every account's id, name and weekly XP to anyone holding the public app key. `fn_sync_league` is dropped too. `league_standings` and the league constants stay.
+- **Coin CHECKs.** Habit coin value 1 to `COIN_VALUE_MAX` (100). Reward cost above 0. Contribution amount above 0. Pledge stake up to `GOAL_STAKE_MAX` (200). Live data was already inside every limit.
+- **No free contributions.** The direct-insert policy on `reward_contributions` is gone. Contributing goes only through `fn_contribute_to_reward`, which debits first.
+- **Pledges start today.** `fn_create_pledge` rejects any other start date and any stake above the cap. A past start had paid stake plus bonus at once, repeatably.
+- **Redeem refuses a cost of 0 or less**, behind the CHECK.
+- **Ingest-token functions closed** to anon and signed-in users. `npm run money:token` writes the table directly, so nothing changes for the owner.
+
+### App
+- **Sign-in only.** The Create account button is gone from the sign-in screen.
+- **Steppers capped.** The habit coin stepper stops at 100 and the stake stepper at 200 (`stepCoinValue`, `stepStake`, tested). The trackable schema rejects a coin value above 100.
+- **Android permissions.** Microphone, shared storage and draw-over-apps are blocked in `app.config.ts`. Read back from the built APK: none of the four remain.
+- **`.mcp.json`** is read-only (docs, database, debugging) and no longer tracked. `.env.*` is ignored too.
+
+### Verification
+- Unit: 13 new tests (limits, steppers, schema, and a check that `constants.sql` carries both caps). 677 pass, tsc clean.
+- Live DB: `imports/apply-batch1.mjs` runs 18 probes, each in a savepoint that is rolled back. The red run failed 11 of them, including a direct contribution insert of 999 coins that went through. After the change all 18 pass, including a funded `fn_contribute_to_reward` and a valid today pledge.
+- From outside with the public key: the League view and `fn_sync_league` now return 404, token minting returns 401, and a direct contribution insert is refused.
+- `rpc.test.ts` (live-DB suite): the League tests are removed, and new cases cover backdated pledges, the stake cap and direct contributions. Not run: it targets production until batch 6 gives it its own database.
+- Release APK installed on the phone. It launches with no crash.
+
+### Open
+- **Sign-ups stay on** (owner's call, 16 Dec). A stranger who signs up sees only their own rows and can no longer mint forwarder tokens. What remains open to them is the recipe function's Gemini calls and database space.
+- One old pledge (August) started 9 days before it was made. It banked 2 checkpoints. It was left as it is.

@@ -3,7 +3,7 @@ import { View, Text, TextInput, Pressable, Animated, StyleSheet, ScrollView } fr
 import { HardShadow } from "@/components/HardShadow";
 import { theme } from "@/constants/theme";
 import { fonts } from "@/constants/fonts";
-import { defaultCoinValue } from "@/features/gamification/coins";
+import { defaultCoinValue, stepCoinValue } from "@/features/gamification/coins";
 import type { Difficulty } from "@/features/gamification/constants";
 import { DIFF_TINT, DIFF_LIGHT_TINT } from "../constants";
 import { today } from "../today";
@@ -311,11 +311,11 @@ export function TrackablePanel({
             <View style={styles.row}>
               <Text style={styles.label}>Coins</Text>
               <View style={styles.stepper}>
-                <Pressable style={styles.stepperBtn} onPress={() => setCoinValue((v) => Math.max(1, v - 1))}>
+                <Pressable style={styles.stepperBtn} onPress={() => setCoinValue((v) => stepCoinValue(v, -1))}>
                   <Text style={styles.stepperBtnText}>−</Text>
                 </Pressable>
                 <Text style={styles.stepperValue}>{coinValue}</Text>
-                <Pressable style={styles.stepperBtn} onPress={() => setCoinValue((v) => v + 1)}>
+                <Pressable style={styles.stepperBtn} onPress={() => setCoinValue((v) => stepCoinValue(v, 1))}>
                   <Text style={styles.stepperBtnText}>＋</Text>
                 </Pressable>
               </View>
