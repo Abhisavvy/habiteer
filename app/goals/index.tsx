@@ -17,7 +17,7 @@ import { formatDay, formatMonth } from "@/features/money/ui/describe";
 import { monthBounds } from "@/features/money/ui/insights";
 import { useCategoriesQuery } from "@/features/money/ui/useMoney";
 import { m } from "@/features/money/ui/components/styles";
-import { budgetPace, milestonesReached, pledgeMonths, pledgePreview, savingsPlan, type BudgetState } from "@/features/money/goals/derived";
+import { budgetLabel, budgetPace, milestonesReached, pledgeMonths, pledgePreview, savingsPlan, type BudgetState } from "@/features/money/goals/derived";
 import type { BudgetStatus, PledgeCheck } from "@/features/money/goals/api";
 import {
   useBudgetPledgesQuery, useBudgetStatusQuery, useCreateBudgetPledge, usePledgeChecks, useSavingsChecks, useSavingsGoalsQuery,
@@ -55,7 +55,8 @@ export default function Goals() {
   const savingsChecks = useSavingsChecks(savings.map((g) => g.id));
   const [staking, setStaking] = useState<BudgetStatus | null>(null);
 
-  const catName = (id: string | null) => (id ? catsQ.data?.find((c) => c.id === id)?.name ?? "Budget" : "All spending");
+  const labelOf = (b: { categoryId: string | null; instrument: "card" | null }) =>
+    budgetLabel(b, (id) => catsQ.data?.find((c) => c.id === id)?.name ?? "Budget");
   const openMonths = pledgeMonths(todayStr).filter((mo) => !pledges.some((p) => p.month.startsWith(mo)));
   const newTitles = savingsChecks.flatMap((q) => q.data?.titlesGranted ?? []);
   const paidNow = pledgeChecks.reduce((s, q) => s + (q.data?.payout ?? 0) + (q.data?.bonus ?? 0), 0);
@@ -99,7 +100,7 @@ export default function Goals() {
           return (
             <HardShadow key={bs.id} style={m.card} onPress={() => router.push({ pathname: "/goals/budget", params: { id: bs.id } })}>
               <View style={m.row}>
-                <Text style={m.body}>{catName(bs.categoryId)}</Text>
+                <Text style={m.body}>{labelOf(bs)}</Text>
                 <Text style={[m.amount, { color: pace.state === "ok" ? theme.color.ink : STATE_COLOR[pace.state] }]}>
                   {formatRupees(Math.max(0, bs.spentPaise))} / {formatRupees(bs.amountPaise)}
                 </Text>
@@ -112,7 +113,8 @@ export default function Goals() {
               </Text>
               {pledge ? <PledgeLine stake={pledge.stakedCoins} banked={check?.banked ?? pledge.checkpointsBanked} state={check?.state ?? pledge.state} check={check} /> : null}
               {nextPledge ? <Text style={m.muted}>🪙 {nextPledge.stakedCoins} staked on {formatMonth(nextPledge.month.slice(0, 7))}.</Text> : null}
-              {!pledge && !nextPledge && openMonths.length ? (
+              {/* Pledges copy a category; a card budget can't carry one yet (PLAN-card-budget.md). */}
+              {!pledge && !nextPledge && openMonths.length && !bs.instrument ? (
                 <Pressable onPress={() => setStaking(bs)} hitSlop={6}>
                   <Text style={m.link}>Stake coins on keeping it ›</Text>
                 </Pressable>
@@ -181,7 +183,7 @@ export default function Goals() {
       {staking ? (
         <Modal visible variant="sheet" onRequestClose={() => setStaking(null)}>
           <PledgeSheet
-            budgetLabel={catName(staking.categoryId)}
+            budgetLabel={labelOf(staking)}
             amountPaise={staking.amountPaise}
             months={openMonths}
             balance={coinsQ.data ?? 0}

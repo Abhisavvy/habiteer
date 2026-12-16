@@ -26,8 +26,7 @@ export default function Groups() {
   const setAddHandler = useAddAction((s) => s.setHandler);
   useFocusEffect(
     useCallback(() => {
-      setAddHandler(() => setPanelOpen(true));
-      return () => setAddHandler(null);
+      return setAddHandler(() => setPanelOpen(true));
     }, [setAddHandler])
   );
 

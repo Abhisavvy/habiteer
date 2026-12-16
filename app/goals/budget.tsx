@@ -10,8 +10,9 @@ import { parseRupeesInput } from "@/features/money/ui/describe";
 import { useCategoriesQuery } from "@/features/money/ui/useMoney";
 import { m } from "@/features/money/ui/components/styles";
 import { useBudgetStatusQuery, useDeleteBudget, useSaveBudget } from "@/features/money/goals/useMoneyGoals";
+import { budgetLabel } from "@/features/money/goals/derived";
 
-/** Add or edit a monthly budget (`?id=`): one spending category, or a cap on all spending. */
+/** Add or edit a monthly budget (`?id=`): one spending category, every card payment, or a cap on all spending. */
 export default function BudgetEditor() {
   const { id } = useLocalSearchParams<{ id?: string }>();
   const editing = typeof id === "string" && id.length > 0;
@@ -22,26 +23,30 @@ export default function BudgetEditor() {
   const remove = useDeleteBudget();
 
   const existing = editing ? statusQ.data?.find((b) => b.id === id) : undefined;
-  const [categoryId, setCategoryId] = useState<string | null>(null);
+  // "all", "card" or a category id: what the budget covers.
+  const [scope, setScope] = useState<string>("all");
   const [amount, setAmount] = useState("");
   const [loaded, setLoaded] = useState(!editing);
   useEffect(() => {
     if (!existing || loaded) return;
-    setCategoryId(existing.categoryId);
+    setScope(existing.instrument === "card" ? "card" : existing.categoryId ?? "all");
     setAmount(String(existing.amountPaise / 100));
     setLoaded(true);
   }, [existing, loaded]);
 
   const cats = (catsQ.data ?? []).filter((c) => c.kind === "expense" || c.kind === "fixed");
-  const taken = new Set((statusQ.data ?? []).filter((b) => b.id !== id).map((b) => b.categoryId ?? "all"));
+  const keyOf = (b: { categoryId: string | null; instrument: "card" | null }) => (b.instrument === "card" ? "card" : b.categoryId ?? "all");
+  const taken = new Set((statusQ.data ?? []).filter((b) => b.id !== id).map(keyOf));
   const paise = parseRupeesInput(amount);
-  const name = categoryId ? cats.find((c) => c.id === categoryId)?.name ?? "Budget" : "All spending";
-  const ready = paise !== null && !taken.has(categoryId ?? "all");
+  const categoryId = scope === "all" || scope === "card" ? null : scope;
+  const instrument = scope === "card" ? "card" : null;
+  const name = budgetLabel({ categoryId, instrument }, (cid) => cats.find((c) => c.id === cid)?.name ?? "Budget");
+  const ready = paise !== null && !taken.has(scope);
 
   const onSave = () =>
     paise !== null &&
     save.mutate(
-      { id: editing ? id : undefined, b: { name, categoryId, amountPaise: paise } },
+      { id: editing ? id : undefined, b: { name, categoryId, instrument, amountPaise: paise } },
       { onSuccess: () => router.back(), onError: (e: Error) => Alert.alert("Couldn't save the budget", e.message) },
     );
   const onDelete = () =>
@@ -65,16 +70,24 @@ export default function BudgetEditor() {
         <HardShadow style={m.card}>
           <Text style={m.label}>What it covers</Text>
           <View style={m.chipRow}>
-            <Pressable style={[m.chip, categoryId === null && m.chipOn, taken.has("all") && { opacity: 0.35 }]} disabled={taken.has("all")} onPress={() => setCategoryId(null)}>
-              <Text style={m.chipText}>All spending</Text>
-            </Pressable>
+            {[
+              { key: "all", label: "All spending" },
+              { key: "card", label: "Everything on the card" },
+            ].map((o) => (
+              <Pressable key={o.key} style={[m.chip, scope === o.key && m.chipOn, taken.has(o.key) && { opacity: 0.35 }]} disabled={taken.has(o.key)} onPress={() => setScope(o.key)}>
+                <Text style={m.chipText}>{o.label}</Text>
+              </Pressable>
+            ))}
             {cats.map((c) => (
-              <Pressable key={c.id} style={[m.chip, categoryId === c.id && m.chipOn, taken.has(c.id) && { opacity: 0.35 }]} disabled={taken.has(c.id)} onPress={() => setCategoryId(c.id)}>
+              <Pressable key={c.id} style={[m.chip, scope === c.id && m.chipOn, taken.has(c.id) && { opacity: 0.35 }]} disabled={taken.has(c.id)} onPress={() => setScope(c.id)}>
                 <Text style={m.chipText}>{c.name}</Text>
               </Pressable>
             ))}
           </View>
-          <Text style={m.muted}>Greyed out ones already have a budget. A category budget counts payments once they're sorted into it.</Text>
+          <Text style={m.muted}>
+            Greyed out ones already have a budget. A category budget counts payments once they're sorted into it. A card budget counts every card
+            purchase as it arrives, whatever its category.
+          </Text>
 
           <Text style={m.label}>Per month (₹)</Text>
           <TextInput

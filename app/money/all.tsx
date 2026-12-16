@@ -11,7 +11,7 @@ import { MonthSwitcher } from "@/features/money/ui/components/MonthSwitcher";
 import { PaymentRow } from "@/features/money/ui/components/PaymentRow";
 import { m } from "@/features/money/ui/components/styles";
 
-type Params = { month?: string; day?: string; category?: string; q?: string };
+type Params = { month?: string; day?: string; category?: string; q?: string; card?: string };
 
 /**
  * Every payment in a month: search by payee or note, filter by day, category
@@ -26,7 +26,7 @@ export default function AllPayments() {
   const [query, setQuery] = useState(p.q ?? "");
   const [day, setDay] = useState(p.day ?? "");
   const [categoryId, setCategoryId] = useState(p.category ?? "");
-  const [instrument, setInstrument] = useState("");
+  const [instrument, setInstrument] = useState(p.card === "1" ? "card" : "");
 
   const b = monthBounds(month);
   const rowsQ = useRangeQuery(b.start, b.end);

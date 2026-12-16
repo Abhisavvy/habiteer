@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { GROCERY_UNITS, MAX_GROCERY_QUANTITY } from "../constants";
 import {
-  addAmounts, formatAmount, parseQuantity, rememberedMatches, stepAmount, stepFor, toRecipePantry, validAmount,
+  addAmounts, displayName, formatAmount, parseQuantity, rememberedMatches, stepAmount, stepFor, toRecipePantry, validAmount,
   type Grocery,
 } from "../groceries";
 
@@ -111,9 +111,21 @@ describe("rememberedMatches — one tap to restock", () => {
   it("lists what ran out, newest first, when nothing is typed", () => {
     expect(rememberedMatches("", items).map((x) => x.name)).toEqual(["Paneer", "Peas", "Milk"]);
   });
-  it("puts names that start with the text first, and never offers what's in stock", () => {
-    expect(rememberedMatches("pe", items).map((x) => x.name)).toEqual(["Peas"]);
-    expect(rememberedMatches("e", items).map((x) => x.name)).toEqual(["Paneer", "Peas"]);
+  it("offers everything remembered once you type, in stock or not, newest first", () => {
+    expect(rememberedMatches("pe", items).map((x) => x.name)).toEqual(["Pepper", "Peas"]);
+  });
+  it("finds an item from its first letter", () => {
+    const list = [...items, g("Toned milk", { inStock: true, lastSeenAt: "2026-12-15T00:00:00Z" }), g("Lemon", { inStock: false })];
+    expect(rememberedMatches("m", list).map((x) => x.name)).toEqual(["Milk", "Toned milk"]);
+    expect(rememberedMatches("M ", list).map((x) => x.name)).toEqual(["Milk", "Toned milk"]);
+  });
+  it("puts name starts first, then word starts, then the text anywhere", () => {
+    const list = [g("Milk powder"), g("Toned milk"), g("Buttermilk")];
+    expect(rememberedMatches("milk", list).map((x) => x.name)).toEqual(["Milk powder", "Toned milk", "Buttermilk"]);
+  });
+  it("matches inside a name only from two letters on, so one letter isn't noise", () => {
+    expect(rememberedMatches("e", items).map((x) => x.name)).toEqual([]);
+    expect(rememberedMatches("ee", items).map((x) => x.name)).toEqual(["Paneer"]);
   });
 });
 
@@ -127,5 +139,14 @@ describe("toRecipePantry — what Cook sends", () => {
     expect(toRecipePantry(items)).toEqual([{ name: "Paneer", amount: "200 g" }, { name: "Onion" }]);
     const many = Array.from({ length: 45 }, (_, i) => g(`item ${i}`));
     expect(toRecipePantry(many)).toHaveLength(40);
+  });
+});
+
+describe("displayName — how a grocery reads in lists", () => {
+  it("capitalises the first letter and leaves the rest as typed", () => {
+    expect(displayName("paneer")).toBe("Paneer");
+    expect(displayName("ridge gourd")).toBe("Ridge gourd");
+    expect(displayName("Toned milk")).toBe("Toned milk");
+    expect(displayName("")).toBe("");
   });
 });

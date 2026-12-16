@@ -1,13 +1,13 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   addManual, createCategory, deleteManual, fetchBudgets, fetchCategories, fetchInbox, fetchInboxCount, fetchPayeeHistory,
-  fetchRange, fetchSince, fetchTransaction, fileTransaction, ignoreTransaction, markTransfer, setNote, unfileTransactions,
-  updateManual, type ManualInput,
+  fetchKnownBalances, fetchRange, fetchSince, fetchTransaction, fileTransaction, ignoreTransaction, markTransfer, saveKnownBalance, setNote,
+  unfileTransactions, updateManual, type ManualInput,
 } from "./api";
 
 const KEYS = {
   inbox: ["moneyInbox"], count: ["moneyInboxCount"], since: ["moneySince"], cats: ["moneyCategories"], budgets: ["moneyBudgets"],
-  range: ["moneyRange"], txn: ["moneyTxn"], history: ["moneyHistory"],
+  range: ["moneyRange"], txn: ["moneyTxn"], history: ["moneyHistory"], balances: ["moneyBalances"],
 };
 /** Queries a payment change can affect. Categories and budgets do not change with payments. */
 const PAYMENT_KEYS = new Set(["moneyInbox", "moneyInboxCount", "moneySince", "moneyRange", "moneyTxn", "moneyHistory"]);
@@ -83,4 +83,13 @@ export function useUnfile() {
     mutationFn: ({ ids, ruleKeys }: { ids: string[]; ruleKeys: string[] }) => unfileTransactions(ids, ruleKeys),
     onSuccess: invalidate,
   });
+}
+
+/** Known bank balances, latest first (PLAN-balance.md). */
+export const useKnownBalancesQuery = () => useQuery({ queryKey: KEYS.balances, queryFn: fetchKnownBalances });
+
+/** Saves the balance the bank app shows now. */
+export function useSaveKnownBalance() {
+  const qc = useQueryClient();
+  return useMutation({ mutationFn: saveKnownBalance, onSuccess: () => qc.invalidateQueries({ queryKey: KEYS.balances }) });
 }

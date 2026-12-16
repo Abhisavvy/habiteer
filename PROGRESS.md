@@ -3452,3 +3452,76 @@ The owner asked to use and change things from the desktop too. GO 2026-12-16: ho
 - Cause: the recipe Edge Function answered the browser's CORS preflight (OPTIONS) with 405 and sent no CORS headers. Native apps send no Origin, so they never hit this.
 - Fix: `src/features/recipes/cors.ts` (`parseOrigins`, `corsHeaders`, `preflightStatus`, 12 tests) wired into `supabase/functions/recipe/index.ts`. Only origins in the `WEB_ORIGINS` secret get CORS headers; other sites get 403 on preflight. The JWT check on POST is unchanged.
 - Live: `WEB_ORIGINS` set (Pages site + local Expo web), recipe redeployed, preflight checked with curl (site 204, other origin 403). 585 unit tests green, tsc clean, edge bundles current.
+
+### Groceries quick picks + "On your card" box (16 Dec)
+- Groceries: typing a letter now offers every remembered item, in stock or not (`rememberedMatches`): name starts, then word starts ("Toned milk"), then text anywhere from two letters on. In-stock chips show the amount; picking one adds to it. Empty field still shows what ran out.
+- Money tab: "On your card" box (`cardSpend` in insights.ts, 5 tests). Card payments keep their real category; the box is the same money seen by how it was paid, so nothing is counted twice. Tap opens All with the Card filter on (`card=1` param).
+- Data: card-bill payments from 26 Oct on are Transfers (they paid for purchases already tracked from card alerts); the two September bills stay as spending (their purchases predate card alerts). CRED Club rules now file as Transfer.
+- Web deployed. Phone build waits for the next batch of changes. Not committed yet.
+
+### Web UI fixes + Money and Food widgets (16 Dec, PLAN-widgets.md)
+- "+" vanished on Money, Food and Groups on the web: the old tab's blur ran after the new tab's focus and cleared the new action. `setHandler` now returns a disposer that clears only its own handler (store test); the five screens return it from useFocusEffect.
+- Rewards card shadow was taller than the card: the Rewards/Quests row no longer stretches.
+- Grocery name box was squashed on the web: r.input's flex: 1 became a 0 flex-basis in a column; the field sets flex: 0 and minHeight 44.
+- Money tab totals read in whole rupees (`formatRupees(p, { whole: true })`); payment rows keep paise.
+- Grocery names show capitalised (`displayName`); stored names unchanged.
+- Sort on the web: keys 1–4 file into the shown buttons, T Transfer, S skip (`sortKeyAction`, tests); buttons show their number.
+- Widgets: SortWidget (3×1), MonthPulseWidget (4×2), BudgetWatchWidget (2×2), PantryWidget (3×3). Snapshots built by `lifeSnapshot.ts` (13 tests) from the app's queries (useWidgetSync) or a background fetch on widget update (`lifeData.ts`, throttled to one fetch per 10 min across widgets). Pantry ✕ marks ran out optimistically; Cook links to `habiteer://recipes?mode=cook`. Budget watch auto-picks the budget most at risk.
+- Widget previews: `scripts/gen-widget-previews.js` had two bugs that garbled every preview (stroke filled the whole rect; half-pixel coordinates shifted colour channels). Fixed; all previews regenerated, four new ones added.
+- Checks: tsc clean, 616 unit tests green, web deployed and re-walked. Widgets not yet seen on a device: they ship in the next phone build. Not committed yet.
+
+### Total budget card (16 Dec)
+- Money tab: "Total budget" card replaces the plain "Budgets and goals" row when category budgets exist. `budgetTotals` (goals/derived.ts, 5 tests) adds up category budgets from fn_budget_status, counts each category's spending once, leaves the overall budget to the Spent card, and shows spending outside any budget. Tap opens Budgets.
+- Live on the web on 16 Dec and checked against the owner's budgets. 621 unit tests green, tsc clean.
+
+### Card budget (16 Dec, PLAN-card-budget.md)
+- A budget can cover every card payment, whatever its category: `budgets.instrument = 'card'` (migration 0016), constraints `budgets_instrument_valid` and `budgets_scope_valid` (not with a category). `fn_budget_spend(uid, category, instrument, from, to)` filters by instrument; `fn_budget_status` returns `instrument`. A pledge on a card budget is refused for now.
+- App: budget editor has "Everything on the card"; Goals lists it as "On the card" with no stake link; Money tab's "On your card" box shows its bar; the overall cap and the Total budget card ignore it (`isCapBudget`, `budgetTotals`); Budget watch can pick it.
+- Live: 0016 + constants/rls/rpc applied in one transaction after a backup; "Credit Card Expenses" converted to a card budget, and its December card spending checked live. PGlite: 4 new SQL tests, 93 green; 625 unit tests; tsc clean; web deployed and checked.
+- Data refiles the same day: some payments moved into two new categories, with their rules pointed at them.
+
+## Bank balance view (16 Dec)
+
+The owner asked to see how much is in the bank, and confirmed the reconciled figure matches the bank. Plan: `PLAN-balance.md`. He allowed more than one screen, as long as everything keeps working.
+
+### What shipped
+- **`account_balances` table** (migration 0017). A row is a balance the bank confirmed: the statement's closing balance, or one the owner typed. It stores the amount, the moment it was true, where it came from, and what Habiteer expected then. RLS lets the owner read, add and remove only their own rows. Nobody can update a row.
+- **`accountBalance()`** (`src/features/money/ui/balance.ts`) works the balance out. It takes the latest known balance and adds every payment on that account since. Every status counts, because transfers and "not spending" payments still move money.
+  - An email or SMS row counts at its alert time.
+  - A statement or manual row counts at the end of its day in India. A statement row's import time is ignored, so its own rows never count twice.
+- **Money tab:** an "In your bank" card at the top. It taps through to the Balance screen.
+- **Balance screen** (`/money/balance`):
+  - the balance, and money in and out since the last known balance;
+  - the payments since then, latest first;
+  - "My bank shows this", which saves what the bank app says and shows how far off Habiteer was;
+  - the last few known balances.
+- **Statement check:** `money:reconcile --apply` also saves the statement's closing balance as a known balance, once.
+- **Salary:** nothing is assumed on a date. Salary counts once its bank SMS arrives, or once the statement check brings it in.
+- **Past months:** a known balance from a statement also runs backwards, as far as the stored payments are complete (`covered_from`). Switching the Money tab to a past month shows the balance at that month's end. The Balance screen lists the last six month ends.
+- **Latest first everywhere** (owner's ask): Big payments and the Sort queue now read latest first, like All payments. Within a day, a statement row goes last, since its import time isn't when it was paid. `sortByPayee` is kept, with its tests, but nothing uses it.
+
+### Verification
+- Unit tests: balance maths, moments, month ends, labels, corrections, `closingBalance`, and the latest-first order. PGlite tests: `account_balances` RLS (owner add and read; another user refused; no update).
+
+## Spending and money in by share (16 Dec)
+
+The owner asked to see categories by percentage, with a switch in the same card, and spend and earn screens if they fit. Plan: `PLAN-category-share.md`. GO 2026-12-16.
+
+### What shipped
+- **₹ | % switch** on the Money tab's "By category" card.
+  - In % view, each category shows its share of the month's spending, with a bar that long in its colour.
+  - Unsorted is a row too, so the shares add up to 100%.
+- **Spending** (`/money/spend`):
+  - the month's total;
+  - one bar split by category;
+  - every category with ₹, %, and its payment count.
+  - A tap opens All payments for that category. Linked from "Spending overview ›" on the card.
+- **Money in** (`/money/earn`): the same for money in.
+  - Refunds stand apart, since they came off spending.
+  - Linked from "Overview ›" on the Money in card.
+- **One switch.** The ₹/% choice carries across the card and both screens (`useMoneyUnit`, zustand) for the session.
+- **Colours.** Each row keeps its category's colour when it shows and isn't taken. A white or repeated colour takes the next free palette colour (`distinctColors`), so the split bar reads.
+- **Rounding.** Shares are whole numbers rounded by largest remainder, so they always add up to 100. A share under 1% shows "<1%". `src/features/money/ui/shares.ts`, tested.
+
+### Verification
+- Unit tests for shares, spendParts, earnParts, spendCounts and distinctColors. Live web: the card's % view, Spending (Dec) and Money in (Nov) checked in Chrome.

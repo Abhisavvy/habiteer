@@ -1,7 +1,10 @@
 import { supabase } from "@/lib/supabase/client";
 
-/** A monthly budget. `categoryId` null = a cap on all spending. */
-export type Budget = { id: string; name: string; categoryId: string | null; amountPaise: number };
+/**
+ * A monthly budget: one category, or `instrument` 'card' (every card payment,
+ * whatever its category), or neither (a cap on all spending).
+ */
+export type Budget = { id: string; name: string; categoryId: string | null; instrument: "card" | null; amountPaise: number };
 export type BudgetStatus = Budget & { spentPaise: number };
 
 /** The caller's budgets with this month's spending, computed server-side (fn_budget_status). */
@@ -12,24 +15,28 @@ export async function fetchBudgetStatus(monthStart: string): Promise<BudgetStatu
     id: r.id as string,
     name: r.name as string,
     categoryId: (r.category_id as string | null) ?? null,
+    instrument: r.instrument === "card" ? "card" : null,
     amountPaise: Number(r.amount_paise),
     spentPaise: Number(r.spent_paise),
   }));
 }
 
-export type BudgetInput = { name: string; categoryId: string | null; amountPaise: number };
+export type BudgetInput = { name: string; categoryId: string | null; instrument: "card" | null; amountPaise: number };
 
 export async function createBudget(b: BudgetInput): Promise<void> {
   const { data: u, error: ue } = await supabase.auth.getUser();
   if (ue) throw ue;
   const { error } = await supabase
     .from("budgets")
-    .insert({ user_id: u.user!.id, name: b.name, category_id: b.categoryId, amount_paise: b.amountPaise, period: "month" });
+    .insert({ user_id: u.user!.id, name: b.name, category_id: b.categoryId, instrument: b.instrument, amount_paise: b.amountPaise, period: "month" });
   if (error) throw error;
 }
 
 export async function updateBudget(id: string, b: BudgetInput): Promise<void> {
-  const { error } = await supabase.from("budgets").update({ name: b.name, category_id: b.categoryId, amount_paise: b.amountPaise }).eq("id", id);
+  const { error } = await supabase
+    .from("budgets")
+    .update({ name: b.name, category_id: b.categoryId, instrument: b.instrument, amount_paise: b.amountPaise })
+    .eq("id", id);
   if (error) throw error;
 }
 

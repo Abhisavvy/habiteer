@@ -10,10 +10,15 @@ import { today } from "@/features/trackables/today";
 import { formatRupees, monthSummary } from "@/features/money/ui/derived";
 import { formatMonth } from "@/features/money/ui/describe";
 import {
-  bigPayments, dailySpend, monthBounds, monthTotals, paceVsLastMonth, receivedByCategory, shiftMonth, topPayees,
+  bigPayments, cardSpend, dailySpend, monthBounds, monthTotals, paceVsLastMonth, receivedByCategory, shiftMonth, topPayees,
 } from "@/features/money/ui/insights";
 import { useBudgetsQuery, useCategoriesQuery, useInboxCountQuery, useRangeQuery } from "@/features/money/ui/useMoney";
-import { budgetPace } from "@/features/money/goals/derived";
+import { budgetPace, budgetTotals, isCapBudget } from "@/features/money/goals/derived";
+import { useBankBalance } from "@/features/money/ui/useBalance";
+import { distinctColors, shares, spendParts } from "@/features/money/ui/shares";
+import { useMoneyUnit } from "@/features/money/ui/viewStore";
+import { UnitToggle } from "@/features/money/ui/components/UnitToggle";
+import { asOfLabel } from "@/features/money/ui/balance";
 import { useBudgetStatusQuery } from "@/features/money/goals/useMoneyGoals";
 import { useMarkInboxClear } from "@/features/quests/useQuests";
 import { MonthSwitcher } from "@/features/money/ui/components/MonthSwitcher";
@@ -23,6 +28,9 @@ import { m } from "@/features/money/ui/components/styles";
 
 /** Payments of ₹2,000 or more are listed as big payments. */
 const BIG_PAYMENT_PAISE = 200000;
+
+/** Money tab totals read in whole rupees; payment rows (PaymentRow) keep paise. */
+const rupees = (paise: number) => formatRupees(paise, { whole: true });
 
 /**
  * Money tab: where the month's money went (PLAN-money-insights.md §5). Most
@@ -38,6 +46,8 @@ export default function MoneyTab() {
   const [month, setMonth] = useState(thisMonth);
   const b = monthBounds(month);
   const prevMonth = shiftMonth(month, -1);
+  const bank = useBankBalance({ month });
+  const unit = useMoneyUnit((s) => s.unit);
   const pb = monthBounds(prevMonth);
 
   const rowsQ = useRangeQuery(b.start, b.end);
@@ -59,8 +69,7 @@ export default function MoneyTab() {
   const setAddHandler = useAddAction((s) => s.setHandler);
   useFocusEffect(
     useCallback(() => {
-      setAddHandler(() => router.push("/money/add"));
-      return () => setAddHandler(null);
+      return setAddHandler(() => router.push("/money/add"));
     }, [setAddHandler]),
   );
 
@@ -81,9 +90,19 @@ export default function MoneyTab() {
   const big = bigPayments(rows, cats, BIG_PAYMENT_PAISE).slice(0, 5);
   const byCategory = monthSummary(rows, cats, budgetsQ.data ?? [], b.start);
   const moneyIn = receivedByCategory(rows, cats);
+  const spendShares = shares(spendParts(byCategory));
+  const shareOf = new Map(spendShares.map((x) => [x.key, x]));
+  const shareColor = new Map(
+    distinctColors(spendShares.map((x) => (x.key === "unsorted" ? theme.color.ember : cats.find((c) => c.id === x.key)?.color ?? theme.color.hero))).map(
+      (color, i) => [spendShares[i].key, color],
+    ),
+  );
+  const onCard = cardSpend(rows, cats);
   const toSort = countQ.data ?? 0;
   const paceOf = (spentPaise: number, amountPaise: number) => budgetPace({ spentPaise, amountPaise, day, daysInMonth: b.days });
-  const capBudget = statusQ.data?.find((x) => x.categoryId === null);
+  const capBudget = statusQ.data?.find((x) => isCapBudget(x));
+  const cardBudget = statusQ.data?.find((x) => x.instrument === "card");
+  const allBudgets = budgetTotals(statusQ.data ?? [], totals.spent, day, b.days);
   const PACE_COLOR = { ok: theme.color.hero, warn: theme.color.gold, over: theme.color.danger } as const;
   const openAll = (params: Record<string, string>) => router.push({ pathname: "/money/all", params: { month, ...params } });
 
@@ -102,6 +121,37 @@ export default function MoneyTab() {
           <MonthSwitcher month={month} latest={thisMonth} onChange={setMonth} />
         </View>
 
+        {month === thisMonth && bank.balance ? (
+          <HardShadow
+            style={m.card}
+            onPress={() => router.push("/money/balance")}
+            aria-label={`In your bank, ${rupees(bank.balance.balancePaise)}`}
+          >
+            <View style={m.row}>
+              <Text style={m.label}>IN YOUR BANK · ENDING {bank.balance.known.last4}</Text>
+              <Text style={m.link}>›</Text>
+            </View>
+            <Text style={m.big}>{rupees(bank.balance.balancePaise)}</Text>
+            <Text style={m.muted}>
+              From {asOfLabel(bank.balance.known, bank.todayIST)}, plus {bank.balance.since.length} payment
+              {bank.balance.since.length === 1 ? "" : "s"} since.
+            </Text>
+          </HardShadow>
+        ) : null}
+        {month !== thisMonth && bank.monthEnd ? (
+          <HardShadow
+            style={m.card}
+            onPress={() => router.push("/money/balance")}
+            aria-label={`In your bank at the end of ${formatMonth(month)}, ${rupees(bank.monthEnd.balancePaise)}`}
+          >
+            <View style={m.row}>
+              <Text style={m.label}>IN YOUR BANK · END OF {formatMonth(month).toUpperCase()}</Text>
+              <Text style={m.link}>›</Text>
+            </View>
+            <Text style={m.big}>{rupees(bank.monthEnd.balancePaise)}</Text>
+          </HardShadow>
+        ) : null}
+
         {toSort > 0 ? (
           <HardShadow style={[m.card, { backgroundColor: theme.color.gold }]} onPress={() => router.push("/money/sort")} aria-label="Sort payments">
             <View style={m.row}>
@@ -119,18 +169,18 @@ export default function MoneyTab() {
           <>
             <HardShadow style={m.card}>
               <Text style={m.label}>Spent in {formatMonth(month)}</Text>
-              <Text style={m.big}>{formatRupees(totals.spent)}</Text>
+              <Text style={m.big}>{rupees(totals.spent)}</Text>
               {paceLine ? (
                 <Text style={[m.body, { color: (pace.changePct ?? 0) > 0 ? theme.color.danger : theme.color.success }]}>{paceLine}</Text>
               ) : null}
               <View style={[m.row, { marginTop: 4 }]}>
                 <View>
                   <Text style={m.label}>Received</Text>
-                  <Text style={[m.amount, m.credit]}>{formatRupees(totals.received)}</Text>
+                  <Text style={[m.amount, m.credit]}>{rupees(totals.received)}</Text>
                 </View>
                 <View>
                   <Text style={m.label}>Saved</Text>
-                  <Text style={m.amount}>{formatRupees(totals.saved)}</Text>
+                  <Text style={m.amount}>{rupees(totals.saved)}</Text>
                 </View>
                 <View>
                   <Text style={m.label}>Payments</Text>
@@ -138,7 +188,7 @@ export default function MoneyTab() {
                 </View>
               </View>
               {totals.unsorted > 0 ? (
-                <Text style={m.muted}>{formatRupees(totals.unsorted)} of the spending is still unsorted.</Text>
+                <Text style={m.muted}>{rupees(totals.unsorted)} of the spending is still unsorted.</Text>
               ) : null}
               {capBudget ? (() => {
                 const p = paceOf(totals.spent, capBudget.amountPaise);
@@ -148,19 +198,44 @@ export default function MoneyTab() {
                       <View style={[m.fill, { width: `${Math.min(100, p.usedPct)}%`, backgroundColor: PACE_COLOR[p.state] }]} />
                     </View>
                     <Text style={m.muted}>
-                      {p.usedPct}% of your {formatRupees(capBudget.amountPaise)} budget{isCurrent ? `, ${p.pacePct}% of the month gone` : ""}.
+                      {p.usedPct}% of your {rupees(capBudget.amountPaise)} budget{isCurrent ? `, ${p.pacePct}% of the month gone` : ""}.
                     </Text>
                   </View>
                 );
               })() : null}
             </HardShadow>
 
-            <HardShadow style={m.card} onPress={() => router.push("/goals")} aria-label="Budgets and goals">
-              <View style={m.row}>
-                <Text style={m.buttonText}>🎯 Budgets and goals</Text>
-                <Text style={m.buttonText}>›</Text>
-              </View>
-            </HardShadow>
+            {allBudgets ? (
+              <HardShadow style={m.card} onPress={() => router.push("/goals")} aria-label={`Total budget, ${rupees(allBudgets.spentInPaise)} of ${rupees(allBudgets.budgetedPaise)}`}>
+                <View style={m.row}>
+                  <Text style={m.h2}>🎯 Total budget</Text>
+                  <Text style={[m.amount, allBudgets.state === "over" && { color: theme.color.danger }]}>
+                    {rupees(allBudgets.spentInPaise)} / {rupees(allBudgets.budgetedPaise)}
+                  </Text>
+                </View>
+                <View style={m.track}>
+                  <View style={[m.fill, { width: `${Math.min(100, allBudgets.usedPct)}%`, backgroundColor: PACE_COLOR[allBudgets.state] }]} />
+                </View>
+                <Text style={m.muted}>
+                  {allBudgets.usedPct}% used across {allBudgets.budgets} budget{allBudgets.budgets === 1 ? "" : "s"}
+                  {isCurrent ? `, ${allBudgets.pacePct}% of the month gone` : ""}.
+                </Text>
+                {allBudgets.outsidePaise > 0 ? (
+                  <View style={m.row}>
+                    <Text style={m.body}>Spent outside any budget</Text>
+                    <Text style={m.amount}>{rupees(allBudgets.outsidePaise)}</Text>
+                  </View>
+                ) : null}
+                <Text style={m.muted}>Budgets and goals ›</Text>
+              </HardShadow>
+            ) : (
+              <HardShadow style={m.card} onPress={() => router.push("/goals")} aria-label="Budgets and goals">
+                <View style={m.row}>
+                  <Text style={m.buttonText}>🎯 Budgets and goals</Text>
+                  <Text style={m.buttonText}>›</Text>
+                </View>
+              </HardShadow>
+            )}
 
             <HardShadow style={m.card}>
               <Text style={m.h2}>Day by day</Text>
@@ -175,31 +250,51 @@ export default function MoneyTab() {
               <HardShadow style={m.card}>
                 <Text style={m.h2}>Where it went</Text>
                 {payees.map((p) => (
-                  <Pressable key={p.ids[0]} style={m.row} onPress={() => openAll({ q: p.name })} aria-label={`${p.name}, ${formatRupees(p.spentPaise)}`}>
+                  <Pressable key={p.ids[0]} style={m.row} onPress={() => openAll({ q: p.name })} aria-label={`${p.name}, ${rupees(p.spentPaise)}`}>
                     <View style={{ flex: 1 }}>
                       <Text style={m.body} numberOfLines={1}>{p.name}</Text>
                       <Text style={m.muted}>{p.payments} payment{p.payments === 1 ? "" : "s"}</Text>
                     </View>
-                    <Text style={m.amount}>{formatRupees(p.spentPaise)}</Text>
+                    <Text style={m.amount}>{rupees(p.spentPaise)}</Text>
                   </Pressable>
                 ))}
               </HardShadow>
             ) : null}
 
             <HardShadow style={m.card}>
-              <Text style={m.h2}>By category</Text>
+              <View style={m.row}>
+                <Text style={[m.h2, { flex: 1 }]}>By category</Text>
+                <UnitToggle />
+              </View>
               {byCategory.rows.length === 0 ? <Text style={m.muted}>Nothing sorted in {formatMonth(month)} yet.</Text> : null}
               {byCategory.rows.map((r) => {
                 const p = r.budgetPaise > 0 ? paceOf(r.spentPaise, r.budgetPaise) : null;
                 const over = p?.state === "over";
                 const pct = p ? Math.min(1, p.usedPct / 100) : 0;
+                const share = shareOf.get(r.categoryId);
+                if (unit === "percent") {
+                  return (
+                    <Pressable key={r.categoryId} style={{ gap: 4 }} onPress={() => openAll({ category: r.categoryId })}>
+                      <View style={m.row}>
+                        <Text style={m.body} numberOfLines={1}>{r.name}</Text>
+                        <Text style={m.amount}>
+                          {share?.label ?? "0%"}
+                          <Text style={m.muted}>  {rupees(r.spentPaise)}</Text>
+                        </Text>
+                      </View>
+                      <View style={m.track}>
+                        <View style={[m.fill, { width: `${share?.pct ?? 0}%`, backgroundColor: shareColor.get(r.categoryId) ?? theme.color.hero }]} />
+                      </View>
+                    </Pressable>
+                  );
+                }
                 return (
                   <Pressable key={r.categoryId} style={{ gap: 4 }} onPress={() => openAll({ category: r.categoryId })}>
                     <View style={m.row}>
                       <Text style={m.body} numberOfLines={1}>{r.name}</Text>
                       <Text style={[m.amount, over && { color: theme.color.danger }]}>
-                        {formatRupees(r.spentPaise)}
-                        {r.budgetPaise > 0 ? ` / ${formatRupees(r.budgetPaise)}` : ""}
+                        {rupees(r.spentPaise)}
+                        {r.budgetPaise > 0 ? ` / ${rupees(r.budgetPaise)}` : ""}
                       </Text>
                     </View>
                     {r.budgetPaise > 0 ? (
@@ -213,14 +308,61 @@ export default function MoneyTab() {
               {totals.unsorted > 0 ? (
                 <Pressable style={m.row} onPress={() => router.push("/money/sort")}>
                   <Text style={[m.body, { color: theme.color.ember }]}>Unsorted</Text>
-                  <Text style={[m.amount, { color: theme.color.ember }]}>{formatRupees(totals.unsorted)} ›</Text>
+                  <Text style={[m.amount, { color: theme.color.ember }]}>
+                    {unit === "percent" ? `${shareOf.get("unsorted")?.label ?? ""}  ` : ""}
+                    {rupees(totals.unsorted)} ›
+                  </Text>
                 </Pressable>
               ) : null}
+              <Pressable onPress={() => router.push({ pathname: "/money/spend", params: { month } })} aria-label="Spending overview">
+                <Text style={m.link}>Spending overview ›</Text>
+              </Pressable>
             </HardShadow>
+
+            {onCard.payments || cardBudget ? (
+              <HardShadow style={m.card} onPress={() => openAll({ card: "1" })} aria-label={`On your card, ${rupees(onCard.spentPaise)}`}>
+                <View style={m.row}>
+                  <Text style={m.h2}>On your card</Text>
+                  <Text style={m.amount}>{rupees(onCard.spentPaise)}</Text>
+                </View>
+                <Text style={m.muted}>
+                  {onCard.cards.length ? `Card ending ${onCard.cards.join(", ")} · ` : ""}
+                  {onCard.payments} payment{onCard.payments === 1 ? "" : "s"}. Already in the categories above, not extra.
+                </Text>
+                {cardBudget ? (() => {
+                  const p = paceOf(onCard.spentPaise, cardBudget.amountPaise);
+                  return (
+                    <View style={{ gap: 4 }}>
+                      <View style={m.track}>
+                        <View style={[m.fill, { width: `${Math.min(100, p.usedPct)}%`, backgroundColor: PACE_COLOR[p.state] }]} />
+                      </View>
+                      <Text style={m.muted}>
+                        {p.usedPct}% of your {rupees(cardBudget.amountPaise)} card budget{isCurrent ? `, ${p.pacePct}% of the month gone` : ""}.
+                      </Text>
+                    </View>
+                  );
+                })() : null}
+                {onCard.byCategory.slice(0, 5).map((r) => (
+                  <Pressable key={r.categoryId} style={m.row} onPress={() => openAll({ card: "1", category: r.categoryId })}>
+                    <Text style={m.body} numberOfLines={1}>{r.name}</Text>
+                    <Text style={m.amount}>{rupees(r.paise)}</Text>
+                  </Pressable>
+                ))}
+                {onCard.unsortedPaise > 0 ? (
+                  <Pressable style={m.row} onPress={() => openAll({ card: "1", category: "unsorted" })}>
+                    <Text style={[m.body, { color: theme.color.ember }]}>Unsorted</Text>
+                    <Text style={[m.amount, { color: theme.color.ember }]}>{rupees(onCard.unsortedPaise)} ›</Text>
+                  </Pressable>
+                ) : null}
+              </HardShadow>
+            ) : null}
 
             {moneyIn.length ? (
               <HardShadow style={m.card}>
-                <Text style={m.h2}>Money in</Text>
+                <Pressable style={m.row} onPress={() => router.push({ pathname: "/money/earn", params: { month } })} aria-label="Money in overview">
+                  <Text style={m.h2}>Money in</Text>
+                  <Text style={m.link}>Overview ›</Text>
+                </Pressable>
                 {moneyIn.map((r) => {
                   const refund = r.kind === "refund";
                   const unsorted = r.kind === "unsorted";
@@ -238,7 +380,7 @@ export default function MoneyTab() {
                         {r.payments > 1 ? ` · ${r.payments}` : ""}
                       </Text>
                       <Text style={[m.amount, !refund && !unsorted && m.credit, unsorted && { color: theme.color.ember }, refund && { color: MUTED_INK }]}>
-                        +{formatRupees(r.paise)}
+                        +{rupees(r.paise)}
                         {unsorted ? " ›" : ""}
                       </Text>
                     </Pressable>

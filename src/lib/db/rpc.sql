@@ -1552,8 +1552,11 @@ grant execute on function public.fn_delete_manual_transaction(uuid) to authentic
 -- counts, and a credit filed there is a refund that subtracts. Money days are
 -- IST calendar days, like transactions.occurred_on.
 
+-- p_instrument 'card' keeps only card payments (a card budget, PLAN-card-budget.md):
+-- any category, unsorted ones included, since a card budget has no category.
 -- Internal: not callable by any client role.
-create or replace function public.fn_budget_spend(p_uid uuid, p_category uuid, p_from date, p_to date)
+drop function if exists public.fn_budget_spend(uuid, uuid, date, date);
+create or replace function public.fn_budget_spend(p_uid uuid, p_category uuid, p_instrument text, p_from date, p_to date)
 returns bigint
 language sql
 stable
@@ -1571,7 +1574,8 @@ as $$
   ), 0)::bigint
   from transactions t
   left join categories c on c.id = t.category_id
-  where t.user_id = p_uid and t.occurred_on between p_from and p_to;
+  where t.user_id = p_uid and t.occurred_on between p_from and p_to
+    and (p_instrument is null or t.instrument = p_instrument);
 $$;
 
 create or replace function public.money_today()
@@ -1599,9 +1603,9 @@ begin
   if v_uid is null then raise exception 'not signed in'; end if;
   return coalesce((
     select jsonb_agg(jsonb_build_object(
-      'id', b.id, 'name', b.name, 'category_id', b.category_id, 'amount_paise', b.amount_paise,
-      'spent_paise', fn_budget_spend(v_uid, b.category_id, v_start, v_end)
-    ) order by b.category_id is not null, b.name)
+      'id', b.id, 'name', b.name, 'category_id', b.category_id, 'instrument', b.instrument, 'amount_paise', b.amount_paise,
+      'spent_paise', fn_budget_spend(v_uid, b.category_id, b.instrument, v_start, v_end)
+    ) order by (b.category_id is not null or b.instrument is not null), b.name)
     from budgets b where b.user_id = v_uid and b.group_id is null
   ), '[]'::jsonb);
 end;
@@ -1629,6 +1633,8 @@ begin
   perform 1 from profiles where id = v_uid for update;
   select * into v_budget from budgets where id = p_budget_id and user_id = v_uid and group_id is null;
   if not found then raise exception 'budget not found'; end if;
+  -- A pledge copies a category; carrying a card budget's instrument through pledges is later work.
+  if v_budget.instrument is not null then raise exception 'a pledge on a card budget is not available yet'; end if;
   if p_month is distinct from (v_this + interval '1 month')::date
      and not (p_month = v_this and extract(day from v_today) <= budget_pledge_last_start_day()) then
     raise exception 'a pledge can start on this month until day %, or on next month', budget_pledge_last_start_day();
@@ -1694,7 +1700,7 @@ begin
     v_day := budget_checkpoint_day(i);
     v_cp  := v_p.month + (v_day - 1);
     if v_today > v_cp then
-      v_spent := fn_budget_spend(v_uid, v_p.category_id, v_p.month, v_cp);
+      v_spent := fn_budget_spend(v_uid, v_p.category_id, null, v_p.month, v_cp);
       -- spent <= amount × day ÷ days, in integers.
       if v_spent * v_days <= v_p.amount_paise * v_day then v_earned := v_earned + 1; end if;
       v_checks := v_checks || jsonb_build_object('day', v_day, 'on_pace', v_spent * v_days <= v_p.amount_paise * v_day);
@@ -1703,14 +1709,14 @@ begin
     end if;
   end loop;
 
-  v_spent := fn_budget_spend(v_uid, v_p.category_id, v_p.month, least(v_today, v_end));
+  v_spent := fn_budget_spend(v_uid, v_p.category_id, null, v_p.month, least(v_today, v_end));
   if v_p.state <> 'active' then
     return jsonb_build_object('state', v_p.state, 'banked', v_p.checkpoints_banked, 'payout', 0, 'bonus', 0,
       'spent_paise', v_spent, 'checkpoints', v_checks, 'alreadySettled', true);
   end if;
 
   if v_over then
-    v_kept := fn_budget_spend(v_uid, v_p.category_id, v_p.month, v_end) <= v_p.amount_paise;
+    v_kept := fn_budget_spend(v_uid, v_p.category_id, null, v_p.month, v_end) <= v_p.amount_paise;
     if v_kept then v_earned := goal_checkpoint_count(); end if;
   end if;
   v_earned := greatest(v_earned, v_p.checkpoints_banked);
@@ -1809,7 +1815,7 @@ begin
 end;
 $$;
 
-revoke execute on function public.fn_budget_spend(uuid, uuid, date, date) from public, anon, authenticated;
+revoke execute on function public.fn_budget_spend(uuid, uuid, text, date, date) from public, anon, authenticated;
 revoke execute on function public.fn_budget_status(date) from public, anon;
 revoke execute on function public.fn_create_budget_pledge(uuid, date, int) from public, anon;
 revoke execute on function public.fn_settle_budget_pledge(uuid) from public, anon;

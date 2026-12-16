@@ -196,10 +196,35 @@ export const budgets = pgTable("budgets", {
   groupId: uuid("group_id").references(() => groups.id),
   // null = a cap on all spending (PLAN-goals.md §2); otherwise one category.
   categoryId: uuid("category_id").references(() => categories.id),
+  // 'card': every payment made on the card, whatever its category (PLAN-card-budget.md).
+  // Never set together with categoryId; null with a null categoryId is the overall cap.
+  instrument: text("instrument"),
   name: text("name").notNull(),
   amountPaise: bigint("amount_paise", { mode: "number" }).notNull(),
   period: text("period").notNull().default("month"), // 'month' (only value in P1a)
   kind: text("kind").notNull().default("variable"), // 'fixed' | 'variable' | 'fun'
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow(),
+});
+
+/**
+ * A bank balance the bank confirmed at a moment (PLAN-balance.md): a
+ * statement's closing balance, one the user typed in from their bank app, or
+ * later an SMS's "Avl bal". The balance now is the latest one plus the
+ * account's payments after `asOf`. Rows are only added, never edited, so the
+ * history of corrections stays.
+ */
+export const accountBalances = pgTable("account_balances", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  userId: uuid("user_id").notNull().references(() => profiles.id),
+  last4: text("last4").notNull(),
+  balancePaise: bigint("balance_paise", { mode: "number" }).notNull(),
+  asOf: timestamp("as_of", { withTimezone: true }).notNull(),
+  source: text("source").notNull(), // 'statement' | 'you' | 'sms'
+  // What Habiteer worked out at asOf, so a correction shows its difference.
+  expectedPaise: bigint("expected_paise", { mode: "number" }),
+  // First day from which every payment on the account is stored, so the
+  // balance can run back to it (a statement check sets it).
+  coveredFrom: date("covered_from"),
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow(),
 });
 

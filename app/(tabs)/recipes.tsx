@@ -1,6 +1,7 @@
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { ActivityIndicator, Alert, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { useFocusEffect } from "@react-navigation/native";
+import { useLocalSearchParams } from "expo-router";
 import { ArrowLeft, Settings2 } from "lucide-react-native";
 import { useAddAction } from "@/features/navigation/addAction";
 import { HardShadow } from "@/components/HardShadow";
@@ -63,6 +64,11 @@ export default function Recipes() {
   const complete = useCompleteTrackable();
 
   const [part, setPart] = useState<Part>("groceries");
+  // The Pantry widget's Cook button links here with mode=cook.
+  const { mode } = useLocalSearchParams<{ mode?: string }>();
+  useEffect(() => {
+    if (mode === "cook") setPart("cook");
+  }, [mode]);
   const [editingPrefs, setEditingPrefs] = useState(false);
   const [cuisine, setCuisine] = useState<CuisineId>("north_indian");
   const [minutes, setMinutes] = useState<TimeCap>(30);
@@ -77,14 +83,13 @@ export default function Recipes() {
   const setAddHandler = useAddAction((s) => s.setHandler);
   useFocusEffect(
     useCallback(() => {
-      setAddHandler(() => {
+      return setAddHandler(() => {
         setOpen(null);
         setEditingPrefs(false);
         setPart("groceries");
         scroll.current?.scrollTo({ y: 0, animated: true });
         setTimeout(() => groceryInput.current?.focus(), 250);
       });
-      return () => setAddHandler(null);
     }, [setAddHandler]),
   );
 

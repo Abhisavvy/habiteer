@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { BUDGET_CHECKPOINT_DAYS, GOAL_CHECKPOINT_COUNT } from "@/features/gamification/constants";
-import { budgetPace, milestonesReached, pledgeMonths, pledgePreview, savingsPlan } from "../derived";
+import { budgetLabel, budgetPace, budgetTotals, isCapBudget, milestonesReached, pledgeMonths, pledgePreview, savingsPlan } from "../derived";
 
 describe("budgetPace — how a budget is doing this month", () => {
   it("is on track when spending trails the month", () => {
@@ -59,5 +59,63 @@ describe("budget pledge constants", () => {
   it("has one weekly checkpoint fewer than a habit pledge, because month end is the last one", () => {
     expect(BUDGET_CHECKPOINT_DAYS.length + 1).toBe(GOAL_CHECKPOINT_COUNT);
     expect(Math.max(...BUDGET_CHECKPOINT_DAYS)).toBeLessThan(28);
+  });
+});
+
+describe("budgetTotals — the Money tab's Total budget card", () => {
+  const b = (categoryId: string | null, amountPaise: number, spentPaise: number) => ({ categoryId, amountPaise, spentPaise });
+
+  it("adds up the category budgets and what was spent in them, with the month's pace", () => {
+    const t = budgetTotals([b("rent", 3_600_000, 3_450_000), b("groc", 1_500_000, 442_000)], 7_962_100, 16, 31);
+    expect(t).toMatchObject({ budgetedPaise: 5_100_000, spentInPaise: 3_892_000, outsidePaise: 4_070_100, budgets: 2 });
+    expect(t?.usedPct).toBe(76);
+    expect(t?.pacePct).toBe(52);
+    expect(t?.state).toBe("warn");
+  });
+
+  it("leaves out the overall budget, which the Spent card already shows", () => {
+    const t = budgetTotals([b(null, 9_000_000, 7_962_100), b("groc", 1_500_000, 442_000)], 7_962_100, 16, 31);
+    expect(t).toMatchObject({ budgetedPaise: 1_500_000, spentInPaise: 442_000, budgets: 1 });
+  });
+
+  it("counts a category's spending once when two budgets share it", () => {
+    const t = budgetTotals([b("groc", 1_000_000, 442_000), b("groc", 500_000, 442_000)], 442_000, 16, 31);
+    expect(t).toMatchObject({ budgetedPaise: 1_500_000, spentInPaise: 442_000, outsidePaise: 0 });
+  });
+
+  it("never reports negative spending outside budgets", () => {
+    expect(budgetTotals([b("groc", 1_000_000, 500_000)], 400_000, 16, 31)?.outsidePaise).toBe(0);
+  });
+
+  it("is null with no category budgets", () => {
+    expect(budgetTotals([b(null, 9_000_000, 0)], 0, 16, 31)).toBeNull();
+    expect(budgetTotals([], 0, 16, 31)).toBeNull();
+  });
+});
+
+describe("card budgets (PLAN-card-budget.md)", () => {
+  const cats = (id: string | null) => (id === "food" ? "Food" : "Budget");
+
+  it("labels a budget by what it covers", () => {
+    expect(budgetLabel({ categoryId: null, instrument: null }, cats)).toBe("All spending");
+    expect(budgetLabel({ categoryId: null, instrument: "card" }, cats)).toBe("On the card");
+    expect(budgetLabel({ categoryId: "food", instrument: null }, cats)).toBe("Food");
+  });
+
+  it("knows the overall cap from a card budget, though neither has a category", () => {
+    expect(isCapBudget({ categoryId: null, instrument: null })).toBe(true);
+    expect(isCapBudget({ categoryId: null, instrument: "card" })).toBe(false);
+    expect(isCapBudget({ categoryId: "food", instrument: null })).toBe(false);
+  });
+
+  it("leaves a card budget out of the Total budget, since its purchases already count in their categories", () => {
+    const t = budgetTotals(
+      [
+        { categoryId: "food", instrument: null, amountPaise: 1_000_000, spentPaise: 400_000 },
+        { categoryId: null, instrument: "card", amountPaise: 6_500_000, spentPaise: 2_366_300 },
+      ],
+      5_000_000, 16, 31,
+    );
+    expect(t).toMatchObject({ budgetedPaise: 1_000_000, spentInPaise: 400_000, budgets: 1 });
   });
 });

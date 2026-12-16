@@ -5,6 +5,7 @@ import { HardShadow } from "@/components/HardShadow";
 import { theme } from "@/constants/theme";
 import { MAX_PANTRY_ITEMS } from "../constants";
 import { splitChips, type PantryItem } from "../pantry";
+import { displayName } from "../groceries";
 import { r } from "./styles";
 
 /**
@@ -37,7 +38,7 @@ export function PantryChips({
         <View style={r.chipRow}>
           {items.map((i) => (
             <Pressable key={i.id} style={r.chip} onPress={() => onRemove(i.id)} aria-label={`Remove ${i.name}`}>
-              <Text style={r.chipText}>{i.name}</Text>
+              <Text style={r.chipText}>{displayName(i.name)}</Text>
               <X size={14} strokeWidth={2.5} color={theme.color.ink} />
             </Pressable>
           ))}

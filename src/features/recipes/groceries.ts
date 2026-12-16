@@ -92,20 +92,30 @@ export function addAmounts(stock: Amount, incoming: Amount): Amount {
   return { quantity: round2(stock.quantity + incoming.quantity * f), unit: stock.unit };
 }
 
+/** How a grocery reads in lists: first letter capitalised, the rest as typed ("paneer" → "Paneer"). Stored names don't change. */
+export function displayName(name: string): string {
+  return name ? name.charAt(0).toUpperCase() + name.slice(1) : name;
+}
+
 const newestFirst = (a: Grocery, b: Grocery) => b.lastSeenAt.localeCompare(a.lastSeenAt);
 
 /**
- * Remembered items that ran out, for one-tap restocking. With text typed,
- * names that start with it come first, then names that contain it.
+ * Quick picks under the name field. With nothing typed: what ran out, newest
+ * first, for one-tap restocking. With text typed: every remembered item, in
+ * stock or not, so "m" finds Milk. Name starts come first, then a later word
+ * that starts with the text ("Toned milk"), then the text anywhere in the
+ * name, which needs two letters so one letter doesn't match half the list.
  */
 export function rememberedMatches(query: string, items: Grocery[], limit = 12): Grocery[] {
   const q = query.trim().toLowerCase();
-  const out = items.filter((i) => !i.inStock).sort(newestFirst);
-  if (!q) return out.slice(0, limit);
+  if (!q) return items.filter((i) => !i.inStock).sort(newestFirst).slice(0, limit);
+  const all = [...items].sort(newestFirst);
   const name = (i: Grocery) => i.name.toLowerCase();
-  const starts = out.filter((i) => name(i).startsWith(q) || i.key.startsWith(q));
-  const contains = out.filter((i) => !starts.includes(i) && (name(i).includes(q) || i.key.includes(q)));
-  return [...starts, ...contains].slice(0, limit);
+  const starts = all.filter((i) => name(i).startsWith(q) || i.key.startsWith(q));
+  const wordStarts = all.filter((i) => !starts.includes(i) && name(i).split(/[^a-z0-9]+/).some((w) => w.startsWith(q)));
+  const contains =
+    q.length < 2 ? [] : all.filter((i) => !starts.includes(i) && !wordStarts.includes(i) && (name(i).includes(q) || i.key.includes(q)));
+  return [...starts, ...wordStarts, ...contains].slice(0, limit);
 }
 
 /** What Cook sends to the recipe function: in-stock items, newest first, with amounts where known. */

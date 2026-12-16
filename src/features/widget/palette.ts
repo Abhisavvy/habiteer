@@ -84,6 +84,9 @@ export type WidgetPalette = {
   gold: ColorProp;
   ember: ColorProp;
   success: ColorProp;
+  /** Budget bars: on track, ahead of pace, over (the Money tab's PACE_COLOR). */
+  hero: ColorProp;
+  danger: ColorProp;
 };
 
 /** Shared light/dark tokens for every widget — the P2 mock's own "Night
@@ -103,6 +106,8 @@ export function widgetPalette(dark: boolean | undefined): WidgetPalette {
       gold: widgetDark.gold as ColorProp,
       ember: widgetDark.ember as ColorProp,
       success: widgetDark.success as ColorProp,
+      hero: widgetDark.hero as ColorProp,
+      danger: widgetDark.danger as ColorProp,
     };
   }
   return {
@@ -117,5 +122,7 @@ export function widgetPalette(dark: boolean | undefined): WidgetPalette {
     gold: theme.color.gold as ColorProp,
     ember: theme.color.ember as ColorProp,
     success: theme.color.success as ColorProp,
+    hero: theme.color.hero as ColorProp,
+    danger: theme.color.danger as ColorProp,
   };
 }

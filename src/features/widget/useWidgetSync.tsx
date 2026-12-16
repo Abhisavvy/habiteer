@@ -14,12 +14,21 @@ import { StreakWidget } from "./StreakWidget";
 import { ComboWidget } from "./ComboWidget";
 import { QuestWidget } from "./QuestWidget";
 import { WIDGET_NAMES } from "./taskHandler";
+import { useCategoriesQuery, useInboxCountQuery, useRangeQuery } from "@/features/money/ui/useMoney";
+import { useBudgetStatusQuery } from "@/features/money/goals/useMoneyGoals";
+import { useInboxClearDaysQuery } from "@/features/quests/useQuests";
+import { usePantryQuery } from "@/features/recipes/useRecipes";
+import { monthBounds, shiftMonth } from "@/features/money/ui/insights";
+import { buildMoneySnapshot, buildPantrySnapshot } from "./lifeSnapshot";
+import { LIFE_WIDGETS, renderLifeWidget } from "./lifeRender";
+import { saveLifeFetchedAt, saveMoneySnapshot, savePantrySnapshot } from "./storage";
 
 /** Called once near the app root — pushes a fresh snapshot to every widget
  * in the suite whenever the same live data every other screen already uses
  * changes. Every widget shares one `WidgetSnapshot`; each projects only the
  * pieces its own layout needs. */
 export function useWidgetSync() {
+  useLifeWidgetSync();
   const { data: trackables } = useTrackablesQuery();
   const { data: completions } = useCompletionsQuery();
   const { data: coinBalance } = useCoinBalanceQuery();
@@ -76,4 +85,49 @@ export function useWidgetSync() {
       renderWidget: () => ({ light: <QuestWidget snapshot={snapshot} />, dark: <QuestWidget snapshot={snapshot} dark /> }),
     });
   }, [trackables, completions, coinBalance, profile, questClaims]);
+}
+
+const MONEY_WIDGETS = [LIFE_WIDGETS.SORT, LIFE_WIDGETS.PULSE, LIFE_WIDGETS.BUDGET] as const;
+
+/**
+ * Money and Pantry widgets (PLAN-widgets.md): rebuilt from the same queries
+ * the Money and Food tabs use (shared cache, so no extra fetches once those
+ * tabs have loaded), whenever that data changes. Marks the data fresh, so the
+ * widgets' own background refresh skips its next fetch.
+ */
+function useLifeWidgetSync() {
+  const todayStr = today();
+  const month = todayStr.slice(0, 7);
+  const b = monthBounds(month);
+  const pb = monthBounds(shiftMonth(month, -1));
+  const { data: rows } = useRangeQuery(b.start, b.end);
+  const { data: prevRows } = useRangeQuery(pb.start, pb.end);
+  const { data: categories } = useCategoriesQuery();
+  const { data: budgets } = useBudgetStatusQuery(b.start);
+  const { data: toSort } = useInboxCountQuery();
+  const { data: inboxClearDays } = useInboxClearDaysQuery();
+  const { data: questClaims } = useQuestClaimsQuery();
+  const { data: groceries } = usePantryQuery();
+
+  useEffect(() => {
+    if (!rows || !prevRows || !categories || !budgets || toSort === undefined || !inboxClearDays || !questClaims) return;
+    const now = new Date().toISOString();
+    const money = buildMoneySnapshot({ today: todayStr, now, rows, prevRows, categories, budgets, toSort, inboxClearDays, questClaims });
+    saveMoneySnapshot(money);
+    saveLifeFetchedAt(now);
+    for (const widgetName of MONEY_WIDGETS) {
+      requestWidgetUpdate({ widgetName, renderWidget: (info) => renderLifeWidget(widgetName, money, null, info.height, now)! });
+    }
+  }, [todayStr, rows, prevRows, categories, budgets, toSort, inboxClearDays, questClaims]);
+
+  useEffect(() => {
+    if (!groceries) return;
+    const now = new Date().toISOString();
+    const pantry = buildPantrySnapshot(groceries, now);
+    savePantrySnapshot(pantry);
+    requestWidgetUpdate({
+      widgetName: LIFE_WIDGETS.PANTRY,
+      renderWidget: (info) => renderLifeWidget(LIFE_WIDGETS.PANTRY, null, pantry, info.height, now)!,
+    });
+  }, [groceries]);
 }

@@ -46,8 +46,7 @@ export default function Rewards() {
   const setAddHandler = useAddAction((s) => s.setHandler);
   useFocusEffect(
     useCallback(() => {
-      setAddHandler(() => setPanel({ mode: "add" }));
-      return () => setAddHandler(null);
+      return setAddHandler(() => setPanel({ mode: "add" }));
     }, [setAddHandler])
   );
 

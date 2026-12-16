@@ -9,12 +9,23 @@ import { create } from "zustand";
  */
 interface AddActionState {
   handler: (() => void) | null;
-  setHandler: (fn: (() => void) | null) => void;
+  /**
+   * Registers the focused screen's action and returns its cleanup. The
+   * cleanup clears the action only if it is still this screen's: on the web
+   * the old tab's blur runs after the new tab's focus, and a plain clear
+   * would wipe the new tab's action and hide the button.
+   */
+  setHandler: (fn: () => void) => () => void;
   trigger: () => void;
 }
 
 export const useAddAction = create<AddActionState>((set, get) => ({
   handler: null,
-  setHandler: (fn) => set({ handler: fn }),
+  setHandler: (fn) => {
+    set({ handler: fn });
+    return () => {
+      if (get().handler === fn) set({ handler: null });
+    };
+  },
   trigger: () => get().handler?.(),
 }));

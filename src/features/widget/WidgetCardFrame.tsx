@@ -35,6 +35,7 @@ export function WidgetCardFrame({
   solidFill,
   header,
   rootOpensApp = true,
+  rootUri,
   children,
 }: {
   dark?: boolean;
@@ -59,6 +60,8 @@ export function WidgetCardFrame({
    * instead of the row. Scoping OPEN_APP to a non-overlapping region is
    * the only structural fix; see PROGRESS.md for the native-source trace. */
   rootOpensApp?: boolean;
+  /** Open this app link (habiteer://money/sort) instead of the app's home when the card is tapped. */
+  rootUri?: string;
   children: ReactNode;
 }) {
   const p = widgetPalette(dark);
@@ -66,7 +69,8 @@ export function WidgetCardFrame({
   return (
     <FlexWidget
       style={{ height: "match_parent", width: "match_parent", backgroundColor: p.shadow, borderRadius: CARD_RADIUS }}
-      clickAction={rootOpensApp ? "OPEN_APP" : undefined}
+      clickAction={rootUri ? "OPEN_URI" : rootOpensApp ? "OPEN_APP" : undefined}
+      clickActionData={rootUri ? { uri: rootUri } : undefined}
     >
       <OverlapWidget style={{ width: "match_parent", height: "match_parent", marginRight: SHADOW_DX, marginBottom: SHADOW_DY }}>
         {solidFill ? (

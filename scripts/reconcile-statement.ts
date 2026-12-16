@@ -12,7 +12,8 @@
  * direction and date ±1 day on this account. The report lists lines missed by
  * alerts, and stored account payments the statement never shows. With
  * --apply, missed lines on or after --from are stored as source='statement'
- * in the inbox (or filed by an existing rule). A UPI line keeps its real
+ * in the inbox (or filed by an existing rule), and the statement's closing
+ * balance is saved as a known balance for the bank balance view. A UPI line keeps its real
  * reference, so a late alert for it merges instead of doubling. Re-running
  * changes nothing.
  *
@@ -34,6 +35,7 @@ import {
 } from "../src/features/money/statement/hdfcStatement";
 import { reconcile, type StoredTxn } from "../src/features/money/statement/reconcile";
 import { pickRule, type PayeeRule, type RuleScope } from "../src/features/money/ingest/rules";
+import { endOfDayIST } from "../src/features/money/ui/balance";
 
 type Query = (sql: string, params?: unknown[]) => Promise<{ rows: Record<string, unknown>[]; rowCount?: number | null }>;
 type Rule = PayeeRule;
@@ -114,7 +116,31 @@ export async function readStatement(path: string): Promise<StatementLine[]> {
 
 const rupees = (paise: number) => `₹${(paise / 100).toFixed(2)}`;
 
-/** Runs the check for one user and account, and with `apply` stores the missed lines from `from` on. */
+/**
+ * The statement's closing balance: the last line that prints one, dated the
+ * end of its day in India (PLAN-balance.md), the same moment the balance
+ * maths gives statement rows. `coveredFrom` is the first day whose payments
+ * are all stored after an --apply: the first line's day, or `from` if later.
+ * Null when no line prints a balance.
+ */
+export function closingBalance(
+  lines: StatementLine[],
+  from?: string,
+): { day: string; balancePaise: number; asOf: string; coveredFrom: string } | null {
+  if (!lines.length) return null;
+  const first = lines.reduce((m, l) => (l.date < m ? l.date : m), lines[0].date);
+  const coveredFrom = from && from > first ? from : first;
+  for (let i = lines.length - 1; i >= 0; i--) {
+    const l = lines[i];
+    if (l.balancePaise !== null) return { day: l.date, balancePaise: l.balancePaise, asOf: endOfDayIST(l.date), coveredFrom };
+  }
+  return null;
+}
+
+/**
+ * Runs the check for one user and account, and with `apply` stores the missed
+ * lines from `from` on and saves the closing balance as a known balance (once).
+ */
 export async function runReconcile(
   query: Query,
   lines: StatementLine[],
@@ -138,6 +164,7 @@ export async function runReconcile(
   const result = reconcile(lines, stored, opts.accountLast4);
 
   let inserted = 0;
+  let balanceSaved: ReturnType<typeof closingBalance> = null;
   if (opts.apply) {
     const rules: Rule[] = (
       await query(`select match_key, category_id, is_transfer, applies_to from payee_rules where user_id = $1`, [opts.userId])
@@ -162,8 +189,18 @@ export async function runReconcile(
       );
       inserted += res.rowCount ?? 0;
     }
+    const close = closingBalance(lines, opts.from);
+    if (close) {
+      const saved = await query(
+        `insert into account_balances (user_id, last4, balance_paise, as_of, source, covered_from)
+           select $1, $2, $3, $4, 'statement', $5
+           where not exists (select 1 from account_balances where user_id = $1 and last4 = $2 and as_of = $4 and source = 'statement')`,
+        [opts.userId, opts.accountLast4, close.balancePaise, close.asOf, close.coveredFrom],
+      );
+      balanceSaved = (saved.rowCount ?? 0) > 0 ? close : null;
+    }
   }
-  return { result, stored, inserted };
+  return { result, stored, inserted, balanceSaved };
 }
 
 function arg(name: string): string | undefined {
@@ -204,7 +241,7 @@ async function main() {
     const user = await query(`select id from auth.users where lower(email) = lower($1)`, [email]);
     if (!user.rows.length) throw new Error(`No Habiteer account with email ${email}.`);
     await query("begin");
-    const { result, stored, inserted } = await runReconcile(query, lines, {
+    const { result, stored, inserted, balanceSaved } = await runReconcile(query, lines, {
       userId: user.rows[0].id as string, accountLast4, from, apply,
     });
     await query(apply ? "commit" : "rollback");
@@ -224,6 +261,7 @@ async function main() {
       console.log(`  ${t.occurredOn}  ${t.direction === "debit" ? "-" : "+"}${rupees(t.amountPaise).padStart(12)}  ref ${t.ref}`);
     }
     console.log(apply ? `Applied: ${inserted} missed lines stored as source='statement'.` : "Report only: nothing was changed. Add --apply to store the missed lines.");
+    if (balanceSaved) console.log(`Known balance saved: ${rupees(balanceSaved.balancePaise)} at the end of ${balanceSaved.day}.`);
   } catch (err) {
     await query("rollback").catch(() => undefined);
     throw err;

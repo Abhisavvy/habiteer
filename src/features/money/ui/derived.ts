@@ -21,10 +21,15 @@ export type Txn = {
   source: string;
 };
 
-/** "₹1,05,000" or "₹436.95": Indian grouping, paise only when non-zero. */
-export function formatRupees(paise: number): string {
-  const rupees = Math.floor(Math.abs(paise) / 100);
-  const rest = Math.abs(paise) % 100;
+/**
+ * "₹1,05,000" or "₹436.95": Indian grouping, paise only when non-zero.
+ * `whole` rounds to the nearest rupee, for totals on the Money tab.
+ */
+export function formatRupees(paise: number, opts: { whole?: boolean } = {}): string {
+  // whole: dashboard totals round to the nearest rupee (half up, by size), so ₹78,420.69 reads ₹78,421.
+  const abs = opts.whole ? Math.round(Math.abs(paise) / 100) * 100 : Math.abs(paise);
+  const rupees = Math.floor(abs / 100);
+  const rest = abs % 100;
   const s = String(rupees);
   const last3 = s.slice(-3);
   const head = s.slice(0, -3).replace(/\B(?=(\d{2})+(?!\d))/g, ",");

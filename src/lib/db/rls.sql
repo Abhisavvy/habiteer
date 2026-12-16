@@ -464,6 +464,11 @@ alter table budgets drop constraint if exists budgets_period_valid;
 alter table budgets add constraint budgets_period_valid check (period in ('month'));
 alter table budgets drop constraint if exists budgets_kind_valid;
 alter table budgets add constraint budgets_kind_valid check (kind in ('fixed', 'variable', 'fun'));
+-- A card budget (PLAN-card-budget.md) counts every card payment, so it has no category.
+alter table budgets drop constraint if exists budgets_instrument_valid;
+alter table budgets add constraint budgets_instrument_valid check (instrument is null or instrument in ('card'));
+alter table budgets drop constraint if exists budgets_scope_valid;
+alter table budgets add constraint budgets_scope_valid check (instrument is null or category_id is null);
 
 alter table transactions drop constraint if exists transactions_amount_positive;
 alter table transactions add constraint transactions_amount_positive check (amount_paise > 0);
@@ -654,3 +659,18 @@ alter table recipe_prefs drop constraint if exists recipe_prefs_servings_valid;
 alter table recipe_prefs add constraint recipe_prefs_servings_valid check (servings between 1 and 8);
 
 create index if not exists recipes_user_created_idx on recipes (user_id, created_at desc);
+
+-- Bank balance (PLAN-balance.md): the owner reads, adds and removes their own
+-- known balances. No update: a correction is a new row, so the history stays.
+alter table account_balances enable row level security;
+drop policy if exists "own balances read"   on account_balances;
+drop policy if exists "own balances add"    on account_balances;
+drop policy if exists "own balances remove" on account_balances;
+create policy "own balances read"   on account_balances for select using (user_id = auth.uid());
+create policy "own balances add"    on account_balances for insert with check (user_id = auth.uid());
+create policy "own balances remove" on account_balances for delete using (user_id = auth.uid());
+alter table account_balances drop constraint if exists account_balances_source_valid;
+alter table account_balances add constraint account_balances_source_valid check (source in ('statement', 'you', 'sms'));
+alter table account_balances drop constraint if exists account_balances_last4_valid;
+alter table account_balances add constraint account_balances_last4_valid check (last4 ~ '^[0-9]{4}$');
+create index if not exists account_balances_user_asof_idx on account_balances (user_id, last4, as_of desc);

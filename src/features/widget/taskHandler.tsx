@@ -8,6 +8,12 @@ import { QuestWidget } from "./QuestWidget";
 import { loadSnapshot, saveSnapshot } from "./storage";
 import { capSnapshotRows, rowsForHeight, rowsForHeightExpanded, type WidgetSnapshot } from "./snapshot";
 import { completeTrackable } from "@/features/completions/api";
+import { markRanOut } from "@/features/recipes/api";
+import { isLifeWidget, renderLifeWidget } from "./lifeRender";
+import { ranOutLocally, shouldRefetch } from "./lifeSnapshot";
+import { refreshLifeSnapshots } from "./lifeData";
+import { RAN_OUT_ACTION } from "./PantryWidget";
+import { loadLifeFetchedAt, loadMoneySnapshot, loadPantrySnapshot, savePantrySnapshot } from "./storage";
 
 /** The suite (P2 "07 Widget suite"): the widget types the user picks from
  * when adding a Habiteer widget, all registered in app.config.ts and all
@@ -67,6 +73,44 @@ function renderForWidget(name: string, snapshot: WidgetSnapshot, heightDp: numbe
 const KNOWN_NAMES: readonly string[] = Object.values(WIDGET_NAMES);
 
 /**
+ * Money and Food widgets: draw from the stored snapshots, refetching first
+ * when the last fetch is 10 minutes old (payments arrive on the server, not
+ * the phone). A failed fetch keeps the last snapshot, and Month pulse then
+ * shows its "as of" time.
+ */
+async function renderLife(props: WidgetTaskHandlerProps) {
+  const now = new Date().toISOString();
+  let money = await loadMoneySnapshot();
+  let pantry = await loadPantrySnapshot();
+  if (shouldRefetch(await loadLifeFetchedAt(), now)) {
+    try {
+      const fresh = await refreshLifeSnapshots(now);
+      if (fresh) ({ money, pantry } = fresh);
+    } catch (err) {
+      console.warn("[widget] money/pantry refresh failed, drawing the last snapshot:", err);
+    }
+  }
+  const rendered = renderLifeWidget(props.widgetInfo.widgetName, money, pantry, props.widgetInfo.height, now);
+  if (rendered) props.renderWidget(rendered);
+}
+
+/** Pantry's ✕: drop the item from the widget at once, then tell the server (best effort, like the habit tap). */
+async function ranOutFromWidget(props: WidgetTaskHandlerProps, id: string) {
+  const stored = await loadPantrySnapshot();
+  if (stored) {
+    const next = ranOutLocally(stored, id);
+    await savePantrySnapshot(next);
+    const rendered = renderLifeWidget(props.widgetInfo.widgetName, null, next, props.widgetInfo.height, new Date().toISOString());
+    if (rendered) props.renderWidget(rendered);
+  }
+  try {
+    await markRanOut(id);
+  } catch (err) {
+    console.warn("[widget] markRanOut failed, leaving optimistic state:", err);
+  }
+}
+
+/**
  * Runs in a headless JS context that can't assume the app's in-memory state
  * exists (e.g. after a phone reboot, before the app has opened this session)
  * — reads the last snapshot the live app persisted instead. One shared
@@ -75,6 +119,15 @@ const KNOWN_NAMES: readonly string[] = Object.values(WIDGET_NAMES);
  */
 export const widgetTaskHandler = async (props: WidgetTaskHandlerProps) => {
   const name = props.widgetInfo.widgetName;
+  if (isLifeWidget(name)) {
+    if (props.widgetAction === "WIDGET_ADDED" || props.widgetAction === "WIDGET_UPDATE" || props.widgetAction === "WIDGET_RESIZED") {
+      await renderLife(props);
+    } else if (props.widgetAction === "WIDGET_CLICK" && props.clickAction === RAN_OUT_ACTION) {
+      const id = props.clickActionData?.id as string | undefined;
+      if (id) await ranOutFromWidget(props, id);
+    }
+    return;
+  }
   if (!KNOWN_NAMES.includes(name)) return;
 
   switch (props.widgetAction) {
