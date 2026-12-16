@@ -450,7 +450,7 @@ create policy "own unparsed messages" on unparsed_messages for select using (use
 -- Enum and range CHECKs (drizzle's DSL can't express them; same pattern as goals).
 alter table categories drop constraint if exists categories_kind_valid;
 alter table categories add constraint categories_kind_valid
-  check (kind in ('expense', 'fixed', 'saving', 'transfer'));
+  check (kind in ('expense', 'fixed', 'saving', 'income', 'transfer'));
 alter table categories drop constraint if exists categories_visibility_valid;
 alter table categories add constraint categories_visibility_valid
   check (default_visibility in ('household', 'private'));
@@ -506,6 +506,12 @@ alter table transactions add constraint transactions_filed_by_valid
   check (filed_by is null or filed_by in ('hand', 'rule'));
 create index if not exists transactions_inbox_idx on transactions (user_id, payee_key) where status = 'inbox';
 create index if not exists transactions_match_keys_idx on transactions using gin (match_keys);
+
+-- Money — income (PLAN-income.md): a rule files payments both ways ('any')
+-- or only money coming in ('credit'). Income categories take credits only;
+-- the filing RPCs and fn_check_manual_input enforce that.
+alter table payee_rules drop constraint if exists payee_rules_applies_to_valid;
+alter table payee_rules add constraint payee_rules_applies_to_valid check (applies_to in ('any', 'credit'));
 
 -- =========================================================================
 -- Money — goals (PLAN-goals.md)

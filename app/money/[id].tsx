@@ -8,7 +8,7 @@ import { fonts } from "@/constants/fonts";
 import { UndoToast } from "@/features/completions/components/UndoToast";
 import { today } from "@/features/trackables/today";
 import type { InboxTxn } from "@/features/money/ui/api";
-import { formatRupees, payeeLabel } from "@/features/money/ui/derived";
+import { categoriesFor, formatRupees, payeeLabel } from "@/features/money/ui/derived";
 import { formatDay, formatWhen, paidFrom, sourceLabel } from "@/features/money/ui/describe";
 import {
   useCategoriesQuery, useDeleteManual, useFileTransaction, useIgnoreTransaction, useMarkTransfer, usePayeeHistoryQuery,
@@ -40,7 +40,8 @@ export default function PaymentDetail() {
   const deleteM = useDeleteManual();
 
   const t = txnQ.data;
-  const cats = (catsQ.data ?? []).filter((c) => c.kind !== "transfer");
+  // Income only for money coming in, and first; transfers have their own button.
+  const cats = t ? categoriesFor(t.direction, catsQ.data ?? []) : [];
   const [remember, setRemember] = useState(true);
   const [note, setNote] = useState("");
   const [showRaw, setShowRaw] = useState(false);
@@ -60,6 +61,7 @@ export default function PaymentDetail() {
   }
 
   const manual = t.source === "manual";
+  const incoming = t.direction === "credit";
   const canRemember = !manual && t.payeeKey !== "";
   const label = payeeLabel(t.payeeRaw);
   const busy = fileM.isPending || transferM.isPending || unfileM.isPending || ignoreM.isPending;
@@ -114,7 +116,12 @@ export default function PaymentDetail() {
 
   const onIgnore = () =>
     ignoreM.mutate(t.id, {
-      onSuccess: (was) => setToast({ key: Date.now(), label: "Not counted as spending", undo: () => restore({ status: was.prevStatus, categoryId: was.prevCategoryId }) }),
+      onSuccess: (was) =>
+        setToast({
+          key: Date.now(),
+          label: incoming ? "Not counted" : "Not counted as spending",
+          undo: () => restore({ status: was.prevStatus, categoryId: was.prevCategoryId }),
+        }),
       onError: fail,
     });
 
@@ -178,7 +185,7 @@ export default function PaymentDetail() {
           <View style={{ flexDirection: "row", gap: 10 }}>
             {t.status === "transfer" || t.status === "ignored" ? (
               <HardShadow style={[m.button, { flex: 1, backgroundColor: "#fff" }]} disabled={busy} onPress={onCountAgain}>
-                <Text style={m.buttonText}>Count as spending</Text>
+                <Text style={m.buttonText}>{incoming ? "Count it again" : "Count as spending"}</Text>
               </HardShadow>
             ) : (
               <>
@@ -186,12 +193,16 @@ export default function PaymentDetail() {
                   <Text style={[m.buttonText, { color: theme.on.info }]}>↔ Transfer</Text>
                 </HardShadow>
                 <HardShadow style={[m.button, { flex: 1, backgroundColor: "#fff" }]} disabled={busy} onPress={onIgnore}>
-                  <Text style={m.buttonText}>Not spending</Text>
+                  <Text style={m.buttonText}>{incoming ? "Don't count it" : "Not spending"}</Text>
                 </HardShadow>
               </>
             )}
           </View>
-          <Text style={m.muted}>Transfer: between your accounts, a card bill or an investment. Not spending: a refund, a duplicate, money you got back.</Text>
+          <Text style={m.muted}>
+            {incoming
+              ? "Income goes in an income category. A refund? File it under what you bought; it comes off that spending. Transfer: between your accounts. Don't count it: a duplicate or a reversal."
+              : "Transfer: between your accounts, a card bill or an investment. Not spending: a refund, a duplicate, money you got back."}
+          </Text>
         </HardShadow>
 
         <HardShadow style={m.card}>

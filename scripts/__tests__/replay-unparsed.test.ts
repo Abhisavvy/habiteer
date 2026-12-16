@@ -14,7 +14,7 @@ class MemoryStore implements IngestStore {
   txns: (TransactionRow & { id: string })[] = [];
   unparsedInserts: UnparsedRow[] = [];
   async touchToken(): Promise<never> { throw new Error("the replay must not touch tokens"); }
-  async findRule() { return null; }
+  async findRules() { return []; }
   async findTransaction(userId: string, ref: string, direction: "debit" | "credit") {
     const t = this.txns.find((x) => x.userId === userId && x.ref === ref && x.direction === direction);
     return t ? { id: t.id, payeeRaw: t.payeeRaw, status: t.status, matchKeys: t.matchKeys } : null;

@@ -2,8 +2,9 @@
  * Pure helpers for the money screens (P1b). No imports from the app, so they
  * are tested in isolation.
  */
+import { INCOME_SUGGESTIONS } from "../constants";
 
-export type Category = { id: string; name: string; color: string; kind: "expense" | "fixed" | "saving" | "transfer" };
+export type Category = { id: string; name: string; color: string; kind: "expense" | "fixed" | "saving" | "income" | "transfer" };
 export type Budget = { categoryId: string; amountPaise: number };
 export type Txn = {
   id: string;
@@ -43,6 +44,48 @@ export function payeeLabel(payeeRaw: string): { name: string; detail: string } {
   const masked = MASKED.exec(p);
   if (masked) return { name: `…${masked[1]}`, detail: "card UPI, name hidden by the bank" };
   return { name: p, detail: "" };
+}
+
+/**
+ * The categories a payment can be filed into. Transfer categories never
+ * appear (transfers have their own button). Income only takes money coming
+ * in, so a debit never sees it and a credit sees it first; a credit can still
+ * go into a spending category, as a refund.
+ */
+export function categoriesFor(direction: "debit" | "credit", categories: Category[]): Category[] {
+  const outgoing = categories.filter((c) => c.kind !== "transfer" && c.kind !== "income");
+  return direction === "debit" ? outgoing : [...categories.filter((c) => c.kind === "income"), ...outgoing];
+}
+
+/** Most used first, then by name. */
+const byUse = (txns: Pick<Txn, "categoryId">[]) => {
+  const uses = new Map<string, number>();
+  for (const t of txns) if (t.categoryId) uses.set(t.categoryId, (uses.get(t.categoryId) ?? 0) + 1);
+  return (a: Category, b: Category) => (uses.get(b.id) ?? 0) - (uses.get(a.id) ?? 0) || a.name.localeCompare(b.name);
+};
+
+/**
+ * The sort card's buttons for one payment. A debit gets its most used
+ * spending and saving categories as big buttons. A credit gets its income
+ * categories as big buttons, spending categories under More (a refund), and
+ * one-tap suggestions for the common income categories it doesn't have yet.
+ */
+export function sortChoices(
+  direction: "debit" | "credit",
+  categories: Category[],
+  recent: Pick<Txn, "categoryId">[],
+  n: number,
+): { top: Category[]; rest: Category[]; suggestions: string[] } {
+  const order = byUse(recent);
+  const outgoing = categoriesFor("debit", categories).sort(order);
+  if (direction === "debit") return { top: outgoing.slice(0, n), rest: outgoing.slice(n), suggestions: [] };
+  const income = categories.filter((c) => c.kind === "income").sort(order);
+  const have = new Set(income.map((c) => c.name.trim().toLowerCase()));
+  return {
+    top: income.slice(0, n),
+    rest: [...income.slice(n), ...outgoing],
+    suggestions: INCOME_SUGGESTIONS.filter((s) => !have.has(s.toLowerCase())),
+  };
 }
 
 /** The categories to offer first: most used, then the rest by name. Transfer categories never appear; transfers have their own button. */
@@ -114,10 +157,13 @@ const shares = (a: Keyed, b: Keyed): boolean => {
 /**
  * How many payments one "Always file here" tap on `t` files: those sharing
  * any identity key with it, itself included. Mirrors fn_file_transaction,
- * which files inbox rows whose keys overlap the tapped row's keys.
+ * which files inbox rows whose keys overlap the tapped row's keys. A credit's
+ * rule only files credits; a debit's also files the payee's refunds.
  */
-export function filesWith<T extends Keyed>(t: T, all: T[]): number {
-  return keysOf(t).length ? all.filter((x) => x.id === t.id || shares(t, x)).length : 1;
+export function filesWith<T extends Keyed & { direction?: "debit" | "credit" }>(t: T, all: T[]): number {
+  if (!keysOf(t).length) return 1;
+  const pool = t.direction === "credit" ? all.filter((x) => x.direction === "credit") : all;
+  return pool.filter((x) => x.id === t.id || shares(t, x)).length;
 }
 
 /**

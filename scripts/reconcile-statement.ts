@@ -33,9 +33,10 @@ import {
   type StatementLine,
 } from "../src/features/money/statement/hdfcStatement";
 import { reconcile, type StoredTxn } from "../src/features/money/statement/reconcile";
+import { pickRule, type PayeeRule, type RuleScope } from "../src/features/money/ingest/rules";
 
 type Query = (sql: string, params?: unknown[]) => Promise<{ rows: Record<string, unknown>[]; rowCount?: number | null }>;
-type Rule = { matchKey: string; categoryId: string | null; isTransfer: boolean };
+type Rule = PayeeRule;
 
 /** A missed statement line, ready to insert as a stored payment. */
 export type MissedRow = {
@@ -58,13 +59,13 @@ export type MissedRow = {
 /**
  * Builds the stored payment for a missed line. UPI lines keep their 12-digit
  * reference; other lines get "stmt:" plus a hash of the line, so a re-run
- * finds the same row. The first rule met by the payee's keys files it.
+ * finds the same row. The rule `pickRule` finds for the line's direction files it.
  */
 export function missedRow(line: StatementLine, accountLast4: string, rules: Rule[]): MissedRow {
   const payee = statementPayee(line.narration);
   // Statement UPI IDs are written in full, so the "email" form of the key applies.
   const keys = matchKeys(payee, "email");
-  const rule = keys.map((k) => rules.find((r) => r.matchKey === k)).find((r) => r !== undefined);
+  const rule = pickRule(rules, keys, line.direction);
   const ref =
     upiRef(line.narration, line.ref) ??
     `stmt:${createHash("sha256").update([line.date, line.direction, line.amountPaise, line.narration, line.ref].join("|")).digest("hex").slice(0, 16)}`;
@@ -139,11 +140,12 @@ export async function runReconcile(
   let inserted = 0;
   if (opts.apply) {
     const rules: Rule[] = (
-      await query(`select match_key, category_id, is_transfer from payee_rules where user_id = $1`, [opts.userId])
+      await query(`select match_key, category_id, is_transfer, applies_to from payee_rules where user_id = $1`, [opts.userId])
     ).rows.map((r) => ({
       matchKey: r.match_key as string,
       categoryId: (r.category_id as string | null) ?? null,
       isTransfer: r.is_transfer as boolean,
+      appliesTo: r.applies_to as RuleScope,
     }));
     for (const i of result.missed) {
       const l = lines[i];

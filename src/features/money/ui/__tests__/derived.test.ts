@@ -1,5 +1,8 @@
 import { describe, it, expect } from "vitest";
-import { formatRupees, payeeLabel, topCategories, monthSummary, rulesFiledSince, sortByPayee, filesWith, type Txn, type Category } from "../derived";
+import {
+  formatRupees, payeeLabel, topCategories, monthSummary, rulesFiledSince, sortByPayee, filesWith, categoriesFor, sortChoices,
+  type Txn, type Category,
+} from "../derived";
 
 describe("formatRupees", () => {
   it("groups in lakhs and crores and drops zero paise", () => {
@@ -137,5 +140,58 @@ describe("filesWith — what 'Always file here' files in one tap", () => {
     expect(filesWith(rows[0], rows)).toBe(2); // c shares only with b, so one tap on a files a and b
     expect(filesWith(rows[1], rows)).toBe(3);
     expect(filesWith(rows[3], rows)).toBe(1);
+  });
+
+  it("counts only money coming in for a credit, since its rule only files credits", () => {
+    const k = { payeeKey: "name:friend", matchKeys: ["name:friend"] };
+    const rows = [
+      { id: "in1", occurredOn: "2026-12-01", direction: "credit" as const, ...k },
+      { id: "in2", occurredOn: "2026-12-02", direction: "credit" as const, ...k },
+      { id: "out", occurredOn: "2026-12-03", direction: "debit" as const, ...k },
+    ];
+    expect(filesWith(rows[0], rows)).toBe(2);
+    expect(filesWith(rows[2], rows)).toBe(3); // a debit's rule also files the payee's refunds
+  });
+});
+
+describe("categoriesFor — the categories a payment can be filed into", () => {
+  const cats = [cat("f", "Food"), cat("s", "SIP", "saving"), cat("sal", "Salary", "income"), cat("t", "Card bill", "transfer")];
+  it("never offers income for money going out", () => {
+    expect(categoriesFor("debit", cats).map((c) => c.id)).toEqual(["f", "s"]);
+  });
+  it("puts income first for money coming in, and keeps spending for refunds", () => {
+    expect(categoriesFor("credit", cats).map((c) => c.id)).toEqual(["sal", "f", "s"]);
+  });
+});
+
+describe("sortChoices — the sort card's buttons", () => {
+  const cats = [
+    cat("f", "Food"), cat("g", "Groceries"), cat("sal", "Salary", "income"), cat("mb", "money back", "income"), cat("t", "Card bill", "transfer"),
+  ];
+  const recent = [txn({ categoryId: "g" }), txn({ categoryId: "g" }), txn({ direction: "credit", categoryId: "mb" })];
+
+  it("offers spending for a debit, most used first, with no income and no suggestions", () => {
+    const c = sortChoices("debit", cats, recent, 4);
+    expect(c.top.map((x) => x.id)).toEqual(["g", "f"]);
+    expect(c.rest).toEqual([]);
+    expect(c.suggestions).toEqual([]);
+  });
+
+  it("offers income as the big buttons for a credit, spending as refunds under More", () => {
+    const c = sortChoices("credit", cats, recent, 4);
+    expect(c.top.map((x) => x.id)).toEqual(["mb", "sal"]);
+    expect(c.rest.map((x) => x.id)).toEqual(["g", "f"]);
+  });
+
+  it("suggests the income categories you don't have yet, matching names case-insensitively", () => {
+    expect(sortChoices("credit", cats, recent, 4).suggestions).toEqual(["Interest", "Cashback"]);
+    expect(sortChoices("credit", [], [], 4).suggestions).toEqual(["Salary", "Interest", "Cashback", "Money back"]);
+  });
+
+  it("caps the big buttons at n and moves the other income categories to More first", () => {
+    const many = [cat("a", "A", "income"), cat("b", "B", "income"), cat("c", "C", "income"), cat("f", "Food")];
+    const c = sortChoices("credit", many, [], 2);
+    expect(c.top.map((x) => x.id)).toEqual(["a", "b"]);
+    expect(c.rest.map((x) => x.id)).toEqual(["c", "f"]);
   });
 });

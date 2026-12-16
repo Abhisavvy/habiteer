@@ -5,7 +5,7 @@ import { HardShadow } from "@/components/HardShadow";
 import { BackButton } from "@/components/BackButton";
 import { theme } from "@/constants/theme";
 import { today } from "@/features/trackables/today";
-import { formatRupees } from "@/features/money/ui/derived";
+import { categoriesFor, formatRupees } from "@/features/money/ui/derived";
 import { addDays, formatDay, parseRupeesInput, validDay } from "@/features/money/ui/describe";
 import { useAddManual, useCategoriesQuery, useTransactionQuery, useUpdateManual } from "@/features/money/ui/useMoney";
 import { m } from "@/features/money/ui/components/styles";
@@ -47,7 +47,12 @@ export default function AddCashPayment() {
   const dayOk = validDay(day, todayStr);
   const ready = paise !== null && dayOk && payee.trim().length > 0;
   const saving = addM.isPending || updateM.isPending;
-  const cats = (catsQ.data ?? []).filter((c) => c.kind !== "transfer");
+  // Income only for money coming in (and first); the server refuses a debit in income too.
+  const cats = categoriesFor(direction, catsQ.data ?? []);
+  const pickDirection = (d: "debit" | "credit") => {
+    setDirection(d);
+    if (d === "debit" && (catsQ.data ?? []).some((c) => c.id === categoryId && c.kind === "income")) setCategoryId(null);
+  };
 
   const save = () => {
     if (!ready || paise === null) return;
@@ -76,7 +81,7 @@ export default function AddCashPayment() {
         <HardShadow style={m.card}>
           <View style={m.chipRow}>
             {(["debit", "credit"] as const).map((d) => (
-              <Pressable key={d} style={[m.chip, direction === d && m.chipOn]} onPress={() => setDirection(d)}>
+              <Pressable key={d} style={[m.chip, direction === d && m.chipOn]} onPress={() => pickDirection(d)}>
                 <Text style={m.chipText}>{d === "debit" ? "I paid" : "I received"}</Text>
               </Pressable>
             ))}

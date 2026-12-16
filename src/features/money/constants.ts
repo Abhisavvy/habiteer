@@ -13,3 +13,6 @@ export const RAW_RETENTION_DAYS = 30;
 /** Request bounds. An HDFC alert email's plain text is a few thousand characters. */
 export const MAX_BODY_CHARS = 20_000;
 export const MAX_SENDER_CHARS = 200;
+
+/** Income categories the sort card offers in one tap until you have them (PLAN-income.md). */
+export const INCOME_SUGGESTIONS = ["Salary", "Interest", "Cashback", "Money back"] as const;

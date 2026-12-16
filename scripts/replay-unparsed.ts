@@ -25,6 +25,7 @@ import {
   type TransactionRow,
 } from "../src/features/money/ingest/handler";
 import type { MessageSource } from "../src/features/money/parse";
+import type { RuleScope } from "../src/features/money/ingest/rules";
 
 type Query = (sql: string, params?: unknown[]) => Promise<{ rows: Record<string, unknown>[] }>;
 
@@ -82,14 +83,17 @@ export async function replayUnparsed(
 /** IngestStore over a direct Postgres connection (service level: RLS does not apply). */
 export function pgStore(query: Query): Omit<IngestStore, "touchToken"> {
   return {
-    async findRule(userId, keys) {
+    async findRules(userId, keys) {
       const r = await query(
-        `select match_key, category_id, is_transfer from payee_rules where user_id = $1 and match_key = any($2::text[])`,
+        `select match_key, category_id, is_transfer, applies_to from payee_rules where user_id = $1 and match_key = any($2::text[])`,
         [userId, keys],
       );
-      // The most specific key with a rule wins (keys are most specific first).
-      const best = keys.map((k) => r.rows.find((x) => x.match_key === k)).find((x) => x !== undefined);
-      return best ? { categoryId: (best.category_id as string | null) ?? null, isTransfer: best.is_transfer as boolean } : null;
+      return r.rows.map((x) => ({
+        matchKey: x.match_key as string,
+        categoryId: (x.category_id as string | null) ?? null,
+        isTransfer: x.is_transfer as boolean,
+        appliesTo: x.applies_to as RuleScope,
+      }));
     },
     async findTransaction(userId, ref, direction) {
       const r = await query(

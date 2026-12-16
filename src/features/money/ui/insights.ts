@@ -7,7 +7,7 @@
  * - an unsorted debit counts as spending, and is also reported as unsorted;
  * - a debit in an expense or fixed category is spending, in a saving category it is saved;
  * - a credit filed into an expense or fixed category is a refund and reduces spending;
- * - any other credit is money received.
+ * - any other credit is money received: an income category, savings coming back, or a credit not sorted yet.
  */
 import { groupByPayee, payeeLabel, type Category, type Keyed } from "./derived";
 
@@ -52,6 +52,46 @@ export function classify(t: InsightTxn, categories: Category[]): Counted {
     return spending ? { ...none, spent: t.amountPaise } : none;
   }
   return t.status === "confirmed" && spending ? { ...none, spent: -t.amountPaise } : { ...none, received: t.amountPaise };
+}
+
+/** One line of the Money tab's "Money in" list. */
+export type MoneyInRow = {
+  /** A category id, or "unsorted", "refunds" or "other". */
+  key: string;
+  name: string;
+  kind: "income" | "other" | "unsorted" | "refund";
+  paise: number;
+  payments: number;
+};
+
+/**
+ * Where the month's money came from: each income category, then other
+ * credits (savings coming back), then credits not sorted yet, all of which
+ * make up the received total; refunds last, since they already came off
+ * spending. Biggest first within each group.
+ */
+export function receivedByCategory(rows: InsightTxn[], categories: Category[]): MoneyInRow[] {
+  const byId = new Map(categories.map((c) => [c.id, c]));
+  const acc = new Map<string, MoneyInRow>();
+  const add = (key: string, name: string, kind: MoneyInRow["kind"], paise: number) => {
+    const r = acc.get(key) ?? { key, name, kind, paise: 0, payments: 0 };
+    r.paise += paise;
+    r.payments++;
+    acc.set(key, r);
+  };
+  for (const t of rows) {
+    if (t.direction !== "credit" || t.status === "transfer" || t.status === "ignored") continue;
+    if (t.status === "inbox") {
+      add("unsorted", "Not sorted yet", "unsorted", t.amountPaise);
+      continue;
+    }
+    const c = t.categoryId ? byId.get(t.categoryId) : undefined;
+    if (c?.kind === "expense" || c?.kind === "fixed") add("refunds", "Refunds", "refund", t.amountPaise);
+    else if (c) add(c.id, c.name, c.kind === "income" ? "income" : "other", t.amountPaise);
+    else add("other", "Other money in", "other", t.amountPaise);
+  }
+  const rank = { income: 0, other: 1, unsorted: 2, refund: 3 };
+  return [...acc.values()].sort((a, b) => rank[a.kind] - rank[b.kind] || b.paise - a.paise);
 }
 
 /** Totals for a set of payments (one month, usually). */

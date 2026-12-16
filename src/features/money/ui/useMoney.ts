@@ -58,7 +58,7 @@ export function useDeleteManual() {
 export function useCreateCategory() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (v: string | { name: string; kind: "expense" | "saving" }) =>
+    mutationFn: (v: string | { name: string; kind: "expense" | "saving" | "income" }) =>
       typeof v === "string" ? createCategory(v) : createCategory(v.name, v.kind),
     onSuccess: () => qc.invalidateQueries({ queryKey: KEYS.cats }),
   });

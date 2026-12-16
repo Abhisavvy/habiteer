@@ -1,6 +1,8 @@
 import { describe, it, expect, beforeEach } from "vitest";
 import { createHash } from "node:crypto";
 import { handleIngest, ingestMessage, sha256Hex, WITHHELD_BODY, type IngestStore, type PayeePatch, type TransactionRow, type UnparsedRow } from "../handler";
+import type { PayeeRule } from "../rules";
+import { matchKeys } from "../../parse";
 
 const TOKEN = "a".repeat(64);
 const TOKEN_HASH = createHash("sha256").update(TOKEN).digest("hex");
@@ -11,7 +13,7 @@ const DAY_MS = 86_400_000;
 /** In-memory IngestStore that records every call, so tests can assert what was (not) written. */
 class FakeStore implements IngestStore {
   tokens = new Map<string, "ok" | "revoked" | "limited">([[TOKEN_HASH, "ok"]]);
-  rules = new Map<string, { categoryId: string | null; isTransfer: boolean }>();
+  rules: PayeeRule[] = [];
   txns: (TransactionRow & { id: string })[] = [];
   unparsed: UnparsedRow[] = [];
   calls: string[] = [];
@@ -25,10 +27,9 @@ class FakeStore implements IngestStore {
     if (!s) return { status: "unknown" as const };
     return s === "ok" ? { status: "ok" as const, userId: USER } : { status: s };
   }
-  async findRule(_userId: string, keys: string[]) {
-    this.calls.push("findRule");
-    for (const k of keys) if (this.rules.has(k)) return this.rules.get(k)!;
-    return null;
+  async findRules(_userId: string, keys: string[]) {
+    this.calls.push("findRules");
+    return this.rules.filter((r) => keys.includes(r.matchKey));
   }
   async findTransaction(userId: string, ref: string, direction: "debit" | "credit") {
     this.calls.push("findTransaction");
@@ -185,13 +186,13 @@ describe("storing payments", () => {
   });
 
   it("files a payment under its payee rule's category as confirmed", async () => {
-    store.rules.set("name:sample stall", { categoryId: "cat-shop", isTransfer: false });
+    store.rules.push({ matchKey: "name:sample stall", categoryId: "cat-shop", isTransfer: false, appliesTo: "any" });
     await run(sms(SMS_SENT));
     expect(store.txns[0]).toMatchObject({ categoryId: "cat-shop", status: "confirmed" });
   });
 
   it("marks a payment as a transfer when its rule says so", async () => {
-    store.rules.set("name:sample stall", { categoryId: null, isTransfer: true });
+    store.rules.push({ matchKey: "name:sample stall", categoryId: null, isTransfer: true, appliesTo: "any" });
     await run(sms(SMS_SENT));
     expect(store.txns[0]).toMatchObject({ status: "transfer" });
   });
@@ -246,7 +247,7 @@ describe("one payment, two alerts", () => {
   });
 
   it("files an inbox row under a rule once the payee upgrade makes the rule match", async () => {
-    store.rules.set("mask:7:line@ybl", { categoryId: "cat-delivery", isTransfer: false });
+    store.rules.push({ matchKey: "mask:7:line@ybl", categoryId: "cat-delivery", isTransfer: false, appliesTo: "any" });
     await run(sms(SMS_CARD, "2026-12-02T16:45:00+05:30"));
     expect(store.txns[0]).toMatchObject({ status: "inbox", categoryId: null });
     await run(email(EMAIL_CARD));
@@ -254,7 +255,7 @@ describe("one payment, two alerts", () => {
   });
 
   it("does not touch the category of a row that is already filed", async () => {
-    store.rules.set("mask:7:line@ybl", { categoryId: "cat-delivery", isTransfer: false });
+    store.rules.push({ matchKey: "mask:7:line@ybl", categoryId: "cat-delivery", isTransfer: false, appliesTo: "any" });
     await run(sms(SMS_CARD, "2026-12-02T16:45:00+05:30"));
     store.txns[0].status = "confirmed";
     store.txns[0].categoryId = "cat-chosen-by-hand";
@@ -284,7 +285,7 @@ describe("savings-account payments: SMS and email of one payment", () => {
   });
 
   it("files the merged row when a rule exists for the UPI ID", async () => {
-    store.rules.set("vpa:paytmqr1example@ptys", { categoryId: "cat-snacks", isTransfer: false });
+    store.rules.push({ matchKey: "vpa:paytmqr1example@ptys", categoryId: "cat-snacks", isTransfer: false, appliesTo: "any" });
     await run(sms(SMS_SAVINGS, "2026-09-16T09:41:00+05:30"));
     await run(email(EMAIL_SAVINGS, "2026-09-16T09:42:00+05:30"));
     expect(store.txns[0]).toMatchObject({ categoryId: "cat-snacks", status: "confirmed" });
@@ -322,21 +323,51 @@ describe("one payee, many IDs: rules match on every identity key", () => {
   });
 
   it("a rule made from the account payment files the same shop's card payment", async () => {
-    store.rules.set("mask:11:mple@ptys", { categoryId: "cat-snacks", isTransfer: false });
+    store.rules.push({ matchKey: "mask:11:mple@ptys", categoryId: "cat-snacks", isTransfer: false, appliesTo: "any" });
     await run(email(CARD_PLAIN("600000000901"), "2026-12-16T09:00:00+05:30"));
     expect(store.txns[0]).toMatchObject({ channel: "card_upi", categoryId: "cat-snacks", status: "confirmed" });
   });
 
   it("a name rule files the SMS of a payee seen before only by email", async () => {
-    store.rules.set("name:sample sweets", { categoryId: "cat-snacks", isTransfer: false });
+    store.rules.push({ matchKey: "name:sample sweets", categoryId: "cat-snacks", isTransfer: false, appliesTo: "any" });
     await run(sms(SMS_SAVINGS, "2026-09-16T09:41:00+05:30"));
     expect(store.txns[0]).toMatchObject({ status: "confirmed", categoryId: "cat-snacks" });
   });
 
   it("the most specific rule wins when several match", async () => {
-    store.rules.set("name:sample sweets", { categoryId: "cat-name", isTransfer: false });
-    store.rules.set("vpa:paytmqr1example@ptys", { categoryId: "cat-exact", isTransfer: false });
+    store.rules.push({ matchKey: "name:sample sweets", categoryId: "cat-name", isTransfer: false, appliesTo: "any" });
+    store.rules.push({ matchKey: "vpa:paytmqr1example@ptys", categoryId: "cat-exact", isTransfer: false, appliesTo: "any" });
     await run(email(EMAIL_SAVINGS, "2026-09-16T09:42:00+05:30"));
     expect(store.txns[0].categoryId).toBe("cat-exact");
+  });
+});
+
+describe("rules by direction: income rules only file money coming in", () => {
+  const PAYEE = "ACME GAMES PRIVATE LIMITED-PAYROLL";
+  const NEFT_IN =
+    "Update! INR 1,05,000.00 deposited in HDFC Bank A/c XX4321 on 30-NOV-26 for FT-A2AINT01 - 1000000001 - - " +
+    `XXXXXXXXXX0000 - ${PAYEE}.Avl bal INR 1,32,500.50. Cheque deposits in A/C are subject to clearing`;
+  const SENT_OUT = `Sent Rs.24.00\nFrom HDFC Bank A/C *4321\nTo ${PAYEE}\nOn 15/12/26\nRef 600000000099\nNot You?\nCall 18002586161/SMS BLOCK UPI to 7308080808`;
+  const keys = matchKeys(PAYEE, "sms");
+
+  it("files a credit by its payee's credit rule", async () => {
+    store.rules.push({ matchKey: keys[0], categoryId: "cat-salary", isTransfer: false, appliesTo: "credit" });
+    await run(sms(NEFT_IN, "2026-11-30T18:00:00+05:30"));
+    expect(store.txns[0]).toMatchObject({ direction: "credit", categoryId: "cat-salary", status: "confirmed" });
+  });
+
+  it("leaves a debit in the inbox when its payee only has a credit rule", async () => {
+    store.rules.push({ matchKey: keys[0], categoryId: "cat-salary", isTransfer: false, appliesTo: "credit" });
+    await run(sms(SENT_OUT));
+    expect(store.txns[0]).toMatchObject({ direction: "debit", categoryId: null, status: "inbox" });
+  });
+
+  it("prefers the credit rule over the payee's spending rule for a credit", async () => {
+    store.rules.push({ matchKey: keys[0], categoryId: "cat-food", isTransfer: false, appliesTo: "any" });
+    store.rules.push({ matchKey: keys[0], categoryId: "cat-salary", isTransfer: false, appliesTo: "credit" });
+    await run(sms(NEFT_IN, "2026-11-30T18:00:00+05:30"));
+    expect(store.txns[0].categoryId).toBe("cat-salary");
+    await run(sms(SENT_OUT));
+    expect(store.txns[1].categoryId).toBe("cat-food");
   });
 });

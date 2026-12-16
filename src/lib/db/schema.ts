@@ -185,7 +185,7 @@ export const categories = pgTable("categories", {
   groupId: uuid("group_id").references(() => groups.id), // household owner (P1b)
   name: text("name").notNull(),
   color: text("color").notNull().default("#808080"),
-  kind: text("kind").notNull().default("expense"), // 'expense' | 'fixed' | 'saving' | 'transfer'
+  kind: text("kind").notNull().default("expense"), // 'expense' | 'fixed' | 'saving' | 'income' | 'transfer'
   defaultVisibility: text("default_visibility").notNull().default("household"), // 'household' | 'private'
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow(),
 });
@@ -313,10 +313,14 @@ export const payeeRules = pgTable(
     matchKey: text("match_key").notNull(), // a payeeKey(): "mask:6:7731@ybl", "name:zepto", ...
     categoryId: uuid("category_id").references(() => categories.id),
     isTransfer: boolean("is_transfer").notNull().default(false),
+    // 'any' files payments both ways (a credit there is a refund); 'credit'
+    // files only money coming in, so a payee can be "Money back" when they
+    // pay you and "Food" when you pay them. Income rules are always 'credit'.
+    appliesTo: text("applies_to").notNull().default("any"),
     hits: integer("hits").notNull().default(0),
     createdAt: timestamp("created_at", { withTimezone: true }).defaultNow(),
   },
-  (t) => ({ oncePerKey: unique().on(t.userId, t.matchKey) })
+  (t) => ({ oncePerKey: unique().on(t.userId, t.matchKey, t.appliesTo) })
 );
 
 /**
