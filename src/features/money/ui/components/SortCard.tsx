@@ -7,7 +7,7 @@ import type { InboxTxn } from "../api";
 import { formatRupees, payeeLabel, type Category } from "../derived";
 import { formatWhen, paidFrom } from "../describe";
 import { sortKeyAction } from "../sortKeys";
-import { today } from "@/features/trackables/today";
+import { moneyToday } from "@/features/money/ui/balance";
 
 /**
  * One unsorted payment and every way to sort it: the top categories as big
@@ -83,7 +83,7 @@ export function SortCard({
       <Pressable onPress={onOpen} aria-label="Payment details" style={{ gap: 3 }}>
         <Text style={s.payee} numberOfLines={2}>{label.name}</Text>
         <Text style={s.meta}>
-          {formatWhen(txn, today())}
+          {formatWhen(txn, moneyToday())}
           {"\n"}
           {paidFrom(txn)}
           {label.detail ? ` · ${label.detail}` : ""}

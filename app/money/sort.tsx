@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { ActivityIndicator, Alert, ScrollView, StyleSheet, Text, View } from "react-native";
+import { m } from "@/features/money/ui/components/styles";
 import { router } from "expo-router";
 import { HardShadow } from "@/components/HardShadow";
 import { BackButton } from "@/components/BackButton";
@@ -7,7 +8,7 @@ import { theme } from "@/constants/theme";
 import { fonts } from "@/constants/fonts";
 import { UndoToast } from "@/features/completions/components/UndoToast";
 import { weekStart } from "@/features/gamification/dates";
-import { today } from "@/features/trackables/today";
+import { moneyToday } from "@/features/money/ui/balance";
 import { filesWith, rulesFiledSince, sortChoices } from "@/features/money/ui/derived";
 import { latestFirst } from "@/features/money/ui/insights";
 import type { FileResult } from "@/features/money/ui/api";
@@ -30,7 +31,7 @@ type Toast = { key: number; label: string; ids: string[]; ruleKeys: string[] };
  * Money tab.
  */
 export default function SortPayments() {
-  const todayStr = today();
+  const todayStr = moneyToday();
   const monthStart = `${todayStr.slice(0, 8)}01`;
   const week = weekStart(todayStr);
   const since = week < monthStart ? week : monthStart;
@@ -101,6 +102,8 @@ export default function SortPayments() {
 
         {loading ? (
           <ActivityIndicator style={{ marginTop: 20 }} />
+        ) : inboxQ.error || catsQ.error ? (
+          <Text style={m.error}>Couldn't load the payments to sort. Go back and try again.</Text>
         ) : current ? (
           <SortCard
             key={current.id}

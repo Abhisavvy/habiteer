@@ -4,7 +4,7 @@ import { router, useLocalSearchParams } from "expo-router";
 import { HardShadow } from "@/components/HardShadow";
 import { BackButton } from "@/components/BackButton";
 import { theme } from "@/constants/theme";
-import { today } from "@/features/trackables/today";
+import { moneyToday } from "@/features/money/ui/balance";
 import { categoriesFor, formatRupees } from "@/features/money/ui/derived";
 import { addDays, formatDay, parseRupeesInput, validDay } from "@/features/money/ui/describe";
 import { useAddManual, useCategoriesQuery, useTransactionQuery, useUpdateManual } from "@/features/money/ui/useMoney";
@@ -19,7 +19,7 @@ import { goBack } from "@/features/navigation/goBack";
 export default function AddCashPayment() {
   const { id } = useLocalSearchParams<{ id?: string }>();
   const editing = typeof id === "string" && id.length > 0;
-  const todayStr = today();
+  const todayStr = moneyToday();
   const existingQ = useTransactionQuery(editing ? id : "");
   const catsQ = useCategoriesQuery();
   const addM = useAddManual();

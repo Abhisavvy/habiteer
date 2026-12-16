@@ -5,6 +5,7 @@ import { useCompletionsQuery, useCoinBalanceQuery } from "@/features/completions
 import { useProfileQuery } from "@/features/profile/useProfile";
 import { useQuestClaimsQuery } from "@/features/quests/useQuests";
 import { today } from "@/features/trackables/today";
+import { moneyToday } from "@/features/money/ui/balance";
 import { buildWidgetSnapshot, capSnapshotRows, rowsForHeight, rowsForHeightExpanded, PERSIST_MAX_ROWS } from "./snapshot";
 import { saveSnapshot } from "./storage";
 import { HabitWidget } from "./HabitWidget";
@@ -96,7 +97,7 @@ const MONEY_WIDGETS = [LIFE_WIDGETS.SORT, LIFE_WIDGETS.PULSE, LIFE_WIDGETS.BUDGE
  * widgets' own background refresh skips its next fetch.
  */
 function useLifeWidgetSync() {
-  const todayStr = today();
+  const todayStr = moneyToday(); // money widgets count days in India time
   const month = todayStr.slice(0, 7);
   const b = monthBounds(month);
   const pb = monthBounds(shiftMonth(month, -1));

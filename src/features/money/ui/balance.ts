@@ -154,6 +154,25 @@ export function istDay(iso: string): string {
   return new Date(new Date(iso).getTime() + IST_MS).toISOString().slice(0, 10);
 }
 
+/**
+ * Today for money, in India time: the day payments are stamped with and the
+ * server's money_today() uses. Habits keep their UTC `today()`
+ * (trackables/today.ts), because completions are stamped in UTC.
+ */
+export function moneyToday(now: Date = new Date()): string {
+  return istDay(now.toISOString());
+}
+
+/**
+ * The bank balance, but only once the payments since the known balance have
+ * loaded. While they load, or after they fail, the known balance alone would
+ * be a wrong figure, and saving "My bank shows this" against it would store a
+ * false difference.
+ */
+export function settledBalance<T extends BalanceTxn>(known: KnownBalance | null, txns: T[] | undefined, loaded: boolean): AccountBalance<T> | null {
+  return loaded && txns ? accountBalance(known, txns) : null;
+}
+
 /** "the end of 30 Nov" for a statement; "today, 7:12 pm" or "16 Dec, 7:12 pm" otherwise, in Indian time. */
 export function asOfLabel(k: KnownBalance, todayStr: string): string {
   const day = istDay(k.asOf);

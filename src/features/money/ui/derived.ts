@@ -6,6 +6,16 @@ import { INCOME_SUGGESTIONS } from "../constants";
 
 export type Category = { id: string; name: string; color: string; kind: "expense" | "fixed" | "saving" | "income" | "transfer" };
 export type Budget = { categoryId: string; amountPaise: number };
+
+/**
+ * The payment screen's "remember for this payee" default. On for a payment
+ * still in the inbox. Off when re-filing a sorted one: there, remembering
+ * moves the payee's rule, Undo doesn't move it back, and later payments from
+ * that payee would be filed the new way without anyone noticing.
+ */
+export function rememberByDefault(status: Txn["status"]): boolean {
+  return status === "inbox";
+}
 export type Txn = {
   id: string;
   direction: "debit" | "credit";

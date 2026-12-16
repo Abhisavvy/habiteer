@@ -4,7 +4,7 @@ import { router, useLocalSearchParams } from "expo-router";
 import { HardShadow } from "@/components/HardShadow";
 import { BackButton } from "@/components/BackButton";
 import { theme } from "@/constants/theme";
-import { today } from "@/features/trackables/today";
+import { moneyToday } from "@/features/money/ui/balance";
 import { formatRupees } from "@/features/money/ui/derived";
 import { addDays, formatDay, parseRupeesInput } from "@/features/money/ui/describe";
 import { shiftMonth, monthBounds } from "@/features/money/ui/insights";
@@ -27,7 +27,7 @@ const monthsAhead = (todayStr: string, n: number) => monthBounds(shiftMonth(toda
 export default function SavingsEditor() {
   const { id } = useLocalSearchParams<{ id?: string }>();
   const editing = typeof id === "string" && id.length > 0;
-  const todayStr = today();
+  const todayStr = moneyToday();
   const goalsQ = useSavingsGoalsQuery();
   const catsQ = useCategoriesQuery();
   const createCat = useCreateCategory();
