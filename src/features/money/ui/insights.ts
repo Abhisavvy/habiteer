@@ -257,3 +257,44 @@ export function filterPayments<T extends InsightTxn>(rows: T[], f: PaymentFilter
     // Newest day first, and the latest payment first within a day.
     .sort((a, b) => b.occurredOn.localeCompare(a.occurredOn) || timeOf(b).localeCompare(timeOf(a)));
 }
+
+/** How many category chips the payments list shows before a "+N more" chip. */
+export const CATEGORY_CHIP_LIMIT = 5;
+
+export type CategoryChips = {
+  /** The category chips to draw, most payments first. */
+  shown: Category[];
+  /** How many used categories sit behind the "+N more" chip. */
+  hidden: number;
+  /** True when there are enough categories to need a more/less toggle. */
+  collapsible: boolean;
+};
+
+/**
+ * The category chips on the payments list: every category used in `rows`,
+ * most payments first (ties keep the categories' own order). Collapsed, it
+ * shows the top `limit`, plus the selected category if it isn't among them,
+ * so the active filter is never hidden. Expanded, it shows them all in the
+ * same order, so the top chips stay put when the list opens. It never hides
+ * a single category: a "+1 more" chip takes the same room as the chip itself.
+ */
+export function categoryChips(
+  rows: InsightTxn[],
+  categories: Category[],
+  o: { expanded: boolean; selectedId?: string; limit?: number },
+): CategoryChips {
+  const limit = o.limit ?? CATEGORY_CHIP_LIMIT;
+  const counts = new Map<string, number>();
+  for (const t of rows) if (t.categoryId) counts.set(t.categoryId, (counts.get(t.categoryId) ?? 0) + 1);
+  const used = categories
+    .map((c, i) => ({ c, i, n: counts.get(c.id) ?? 0 }))
+    .filter((x) => x.n > 0)
+    .sort((a, b) => b.n - a.n || a.i - b.i)
+    .map((x) => x.c);
+  const collapsible = used.length > limit + 1;
+  if (o.expanded || !collapsible) return { shown: used, hidden: 0, collapsible };
+  const top = used.slice(0, limit);
+  const selected = used.find((c) => c.id === o.selectedId);
+  const shown = selected && !top.includes(selected) ? [...top, selected] : top;
+  return { shown, hidden: used.length - shown.length, collapsible };
+}

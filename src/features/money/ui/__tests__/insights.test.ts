@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
-  bigPayments, cardSpend, classify, dailySpend, filterPayments, latestFirst, monthBounds, monthTotals, paceVsLastMonth, receivedByCategory, shiftMonth,
-  topPayees, type InsightTxn,
+  bigPayments, cardSpend, categoryChips, classify, dailySpend, filterPayments, latestFirst, monthBounds, monthTotals, paceVsLastMonth, receivedByCategory,
+  shiftMonth, topPayees, type InsightTxn,
 } from "../insights";
 import type { Category } from "../derived";
 
@@ -250,5 +250,46 @@ describe("cardSpend — the On your card box", () => {
   it("names the cards used, once each", () => {
     const c = cardSpend([card({ last4: "2222" }), card({}), card({}), card({ last4: null })], cats);
     expect(c.cards).toEqual(["1111", "2222"]);
+  });
+});
+
+describe("categoryChips — the collapsible category filter on the payments list", () => {
+  // Payment counts this month: rent 4, sip 3, food 2, salary 2, interest 1, card 0.
+  const filed = (categoryId: string, k: number) => Array.from({ length: k }, () => t({ status: "confirmed", categoryId }));
+  const rows = [...filed("rent", 4), ...filed("sip", 3), ...filed("food", 2), ...filed("salary", 2), ...filed("interest", 1), t({})];
+  const ids = (c: { shown: { id: string }[] }) => c.shown.map((x) => x.id);
+
+  it("orders used categories by payment count, ties in the categories' own order, and skips unused ones", () => {
+    const c = categoryChips(rows, cats, { expanded: true });
+    expect(ids(c)).toEqual(["rent", "sip", "food", "salary", "interest"]);
+    expect(c.hidden).toBe(0);
+    expect(c.collapsible).toBe(false);
+  });
+
+  it("shows the top few when collapsed and counts the rest", () => {
+    const c = categoryChips(rows, cats, { expanded: false, limit: 2 });
+    expect(ids(c)).toEqual(["rent", "sip"]);
+    expect(c.hidden).toBe(3);
+    expect(c.collapsible).toBe(true);
+  });
+
+  it("keeps the same order when expanded, so the top chips don't move", () => {
+    const c = categoryChips(rows, cats, { expanded: true, limit: 2 });
+    expect(ids(c)).toEqual(["rent", "sip", "food", "salary", "interest"]);
+    expect(c.hidden).toBe(0);
+    expect(c.collapsible).toBe(true);
+  });
+
+  it("never hides the selected category", () => {
+    const c = categoryChips(rows, cats, { expanded: false, limit: 2, selectedId: "interest" });
+    expect(ids(c)).toEqual(["rent", "sip", "interest"]);
+    expect(c.hidden).toBe(2);
+  });
+
+  it("never hides a single chip behind a '+1 more' chip", () => {
+    const c = categoryChips(rows, cats, { expanded: false, limit: 4 });
+    expect(ids(c)).toHaveLength(5);
+    expect(c.hidden).toBe(0);
+    expect(c.collapsible).toBe(false);
   });
 });

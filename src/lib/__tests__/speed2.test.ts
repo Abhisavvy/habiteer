@@ -23,7 +23,8 @@ describe("review follow-ups — speed", () => {
   it("draws All payments as a virtualised list, not every row at once", () => {
     const all = read("app/money/all.tsx");
     expect(all).toMatch(/<FlatList/);
-    expect(all).not.toMatch(/shown\.map\(/);
+    // The payment list itself (`shown`), not another object's `.shown`, such as the category chips.
+    expect(all).not.toMatch(/(?<![.\w])shown\.map\(/);
   });
 
   it("loads the money widgets' data only when a money widget is on the home screen", () => {
