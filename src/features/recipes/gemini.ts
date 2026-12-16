@@ -43,7 +43,8 @@ export function geminiModel(fetchFn: Fetch, apiKey: string, model: string, baseU
       let res = await call(prompt, false);
       if (res.status === 400) {
         const text = await res.text();
-        if (/responseFormat/.test(text)) res = await call(prompt, true);
+        // The live API names the field "response_format" in its errors.
+        if (/response_?format/i.test(text)) res = await call(prompt, true);
         else throw new ModelError(`gemini 400: ${text.slice(0, 200)}`);
       }
       if (res.status === 429) throw new ModelBusyError("gemini rate limit");

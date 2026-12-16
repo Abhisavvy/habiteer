@@ -76,6 +76,9 @@ async function ask<T>(
     try {
       raw = await model.generate(prompt);
     } catch (e) {
+      // The reply stays a bare status; the reason goes to the function log so a
+      // wrong model name or a quota problem can be told apart. Never holds the key.
+      console.warn("recipe model:", (e as Error).message);
       return { ok: false, status: e instanceof ModelBusyError ? "busy" : "model_error" };
     }
     const result = check(raw);

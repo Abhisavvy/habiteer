@@ -4,8 +4,9 @@
  *   npm run money:reconcile -- <statement> --account NNNN --user <email>                # report only
  *   npm run money:reconcile -- <statement> --account NNNN --user <email> --from 2026-09-16 --apply
  *
- * <statement> is NetBanking's "Delimited" download (.txt or .csv), or its
- * Excel download saved as .xlsx. The old .xls format is refused.
+ * <statement> is NetBanking's plain-text report or "Delimited" download
+ * (.txt or .csv), or its Excel download saved as .xlsx. The old .xls format
+ * is refused. A plain-text report's own totals are checked against the parse.
  *
  * Every line is matched to a stored payment by UPI reference, then by amount,
  * direction and date ±1 day on this account. The report lists lines missed by
@@ -24,9 +25,10 @@ import { readFileSync } from "node:fs";
 import { Client } from "pg";
 import { matchKeys, payeeKey } from "../src/features/money/parse";
 import {
-  parseHdfcDelimited,
   parseHdfcRows,
+  parseStatement,
   statementPayee,
+  statementSummary,
   upiRef,
   type StatementLine,
 } from "../src/features/money/statement/hdfcStatement";
@@ -106,7 +108,7 @@ export async function readStatement(path: string): Promise<StatementLine[]> {
     ws.eachRow({ includeEmpty: false }, (r) => rows.push((r.values as unknown[]).slice(1)));
     return parseHdfcRows(rows);
   }
-  return parseHdfcDelimited(readFileSync(path, "utf8"));
+  return parseStatement(readFileSync(path, "utf8"));
 }
 
 const rupees = (paise: number) => `₹${(paise / 100).toFixed(2)}`;
@@ -181,6 +183,17 @@ async function main() {
 
   const lines = await readStatement(file);
   if (!lines.length) throw new Error("No statement lines found. Is this an HDFC savings statement?");
+  const summary = file.toLowerCase().endsWith(".xlsx") ? null : statementSummary(readFileSync(file, "utf8"));
+  if (summary) {
+    const sum = (d: string) => lines.filter((l) => l.direction === d).reduce((s, l) => s + l.amountPaise, 0);
+    const n = (d: string) => lines.filter((l) => l.direction === d).length;
+    const ok = sum("debit") === summary.debitPaise && sum("credit") === summary.creditPaise
+      && n("debit") === summary.debitCount && n("credit") === summary.creditCount;
+    console.log(ok
+      ? `Parse check: ${n("debit")} debits and ${n("credit")} credits match the statement's own totals.`
+      : `PARSE MISMATCH: read ${n("debit")} debits (${rupees(sum("debit"))}) and ${n("credit")} credits (${rupees(sum("credit"))}); the statement says ${summary.debitCount} (${rupees(summary.debitPaise)}) and ${summary.creditCount} (${rupees(summary.creditPaise)}).`);
+    if (!ok && apply) throw new Error("Refusing to store anything from a statement that didn't parse cleanly.");
+  }
 
   const client = new Client({ connectionString: process.env.DATABASE_URL });
   await client.connect();

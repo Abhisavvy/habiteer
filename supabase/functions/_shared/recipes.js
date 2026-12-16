@@ -59,7 +59,7 @@ function geminiModel(fetchFn, apiKey, model, baseUrl = BASE) {
       let res = await call(prompt, false);
       if (res.status === 400) {
         const text2 = await res.text();
-        if (/responseFormat/.test(text2)) res = await call(prompt, true);
+        if (/response_?format/i.test(text2)) res = await call(prompt, true);
         else throw new ModelError(`gemini 400: ${text2.slice(0, 200)}`);
       }
       if (res.status === 429) throw new ModelBusyError("gemini rate limit");
@@ -333,6 +333,7 @@ async function ask(model, prompt, check) {
     try {
       raw = await model.generate(prompt);
     } catch (e) {
+      console.warn("recipe model:", e.message);
       return { ok: false, status: e instanceof ModelBusyError ? "busy" : "model_error" };
     }
     const result = check(raw);
