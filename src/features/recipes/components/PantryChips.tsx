@@ -1,6 +1,6 @@
 import { useState, type RefObject } from "react";
 import { Pressable, Text, TextInput, View } from "react-native";
-import { X } from "lucide-react-native";
+import X from "lucide-react-native/icons/x";
 import { HardShadow } from "@/components/HardShadow";
 import { theme } from "@/constants/theme";
 import { MAX_PANTRY_ITEMS } from "../constants";

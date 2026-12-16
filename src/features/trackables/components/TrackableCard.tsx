@@ -1,6 +1,8 @@
 import { useEffect, useRef } from "react";
 import { View, Text, Pressable, StyleSheet, Animated } from "react-native";
-import { Pencil, X, Check } from "lucide-react-native";
+import Pencil from "lucide-react-native/icons/pencil";
+import X from "lucide-react-native/icons/x";
+import Check from "lucide-react-native/icons/check";
 import { HardShadow } from "@/components/HardShadow";
 import { theme } from "@/constants/theme";
 import { fonts } from "@/constants/fonts";

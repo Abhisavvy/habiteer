@@ -1,11 +1,13 @@
 import { Tabs } from "expo-router";
 import { BottomHUD } from "@/components/BottomHUD";
-import { useWidgetSync } from "@/features/widget/useWidgetSync";
+import { LifeWidgetSync, useLifeWidgetsPlaced, useWidgetSync } from "@/features/widget/useWidgetSync";
 
 export default function TabsLayout() {
   useWidgetSync();
+  const lifePlaced = useLifeWidgetsPlaced();
 
   return (
+    <>
     <Tabs
       tabBar={(props) => <BottomHUD {...props} />}
       screenOptions={{
@@ -21,5 +23,8 @@ export default function TabsLayout() {
       <Tabs.Screen name="recipes" options={{ title: "Food" }} />
       <Tabs.Screen name="groups" options={{ title: "Groups" }} />
     </Tabs>
+    {/* Money and pantry widget data loads only when one of those widgets is placed. */}
+    {lifePlaced && <LifeWidgetSync />}
+    </>
   );
 }

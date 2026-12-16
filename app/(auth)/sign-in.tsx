@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { View, Text, TextInput, Pressable, Image, StyleSheet, Alert, ActivityIndicator, Platform } from "react-native";
-import { Eye, EyeOff } from "lucide-react-native";
+import Eye from "lucide-react-native/icons/eye";
+import EyeOff from "lucide-react-native/icons/eye-off";
 import * as WebBrowser from "expo-web-browser";
 import * as QueryParams from "expo-auth-session/build/QueryParams";
 import { fetchEnabledProviders, isProviderEnabled } from "@/features/auth/providers";

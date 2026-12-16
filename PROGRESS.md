@@ -3705,3 +3705,36 @@ From the code review, batch 6. The constants, RLS and RPC files were applied in 
 - **A test project** for `npm run test:db`: local Supabase in Docker (`npx supabase start`, a few GB of images) or a second free project. Then delete the old test accounts from production.
 - **Backups on a schedule**, and Expo SDK patch updates (`npx expo install --fix`).
 - **Pledge rules into `constants.ts`.** The pledge week presets and the 10-coin stake step are still in GoalPanel.
+
+## Review follow-ups (16 Dec, late night)
+
+The items batches 1 to 6 left open. Owner's calls: a local Supabase for the DB suite, delete the old test accounts, and nightly backups.
+
+### Tests and CI
+- **Local test database.** `npx supabase start` (database, auth and REST only), then `npm run db:test-setup`. That runs every migration, then constants, RLS and RPCs, then creates the sign-in user. It refuses the production project, like the suite does. The `TEST_*` values live in `.env`.
+- **The DB suite passes locally: 74 of 74.** Two tests had to change.
+  - One week-bridge test expected the old token drain: a token spent on a week with nothing met behind it. It now checks both sides of the batch 3 rule.
+  - The new contribution test needed level 3 to make a group.
+- **CI** (`.github/workflows/ci.yml`) runs on every PR and every push to main.
+  - **check:** tsc, unit tests, and an Expo dependency report.
+  - **db:** the DB suite against a fresh local Supabase.
+
+### Production
+- **Old test accounts deleted** after a backup: the 15 `habiteer.rpctest.*` accounts and their 183 rows. The script deleted in passes inside one transaction. It ran as a dry run first and checked that no other account's rows changed. Two accounts remain.
+
+### Upkeep
+- **Nightly backup.** `scripts/backup-daily.sh` runs from `~/Library/LaunchAgents/com.habiteer.backup.plist` at 02:13 and keeps the newest 14. A night the Mac slept through runs at the next wake. It ran once on install.
+- **Expo patch updates:** expo 54.0.38, expo-asset 12.0.14 and expo-constants 18.0.14. The widget patch still applies.
+- **Pledge rules in `constants.ts`:** `GOAL_WEEK_PRESETS` and `GOAL_STAKE_STEP`. A test checks they fit the server's minimum window and the stake floor and cap.
+
+### Speed
+- **Icons one by one.** Each icon is imported from `lucide-react-native/icons/<name>`, so the other ~3,500 icons leave the bundle. A test guards the barrel import.
+- **All payments is a FlatList.** Only the rows on screen are drawn, and totals and chips are memoised.
+- **Money tab.** Every pass over the month's payments runs once per data change, not on every render. `classify` looks categories up in a map built once per list, not with `find` per payment.
+- **Money widgets.** Their data loads only when one is on the home screen (`useLifeWidgetsPlaced`, `LifeWidgetSync`). The background refresh fetches last month only up to today's day (`prevMonthWindow`, tested).
+
+### Verification
+- 8 new unit tests, red first. 746 pass, tsc clean. DB suite 74 of 74 against local Supabase.
+
+### Still open
+- Font weights. Measure what loads before trimming.

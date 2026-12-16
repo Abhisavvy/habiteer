@@ -1,6 +1,8 @@
 import { useRef, useState, type RefObject } from "react";
 import { Alert, Pressable, Text, TextInput, View } from "react-native";
-import { Minus, Plus, X } from "lucide-react-native";
+import Minus from "lucide-react-native/icons/minus";
+import Plus from "lucide-react-native/icons/plus";
+import X from "lucide-react-native/icons/x";
 import { HardShadow } from "@/components/HardShadow";
 import { theme } from "@/constants/theme";
 import { GROCERY_UNITS } from "../constants";

@@ -1,5 +1,5 @@
 import { View, Text, StyleSheet } from "react-native";
-import { Users } from "lucide-react-native";
+import Users from "lucide-react-native/icons/users";
 import { HardShadow } from "@/components/HardShadow";
 import { theme } from "@/constants/theme";
 import { fonts } from "@/constants/fonts";

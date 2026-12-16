@@ -121,6 +121,10 @@ export const GOAL_STAKE_MIN = 10;
  * Enforced in fn_create_pledge and as a CHECK on goals (goal_stake_max()).
  */
 export const GOAL_STAKE_MAX = 200;
+/** The stake stepper's increment. The floor and the cap are both multiples of it. */
+export const GOAL_STAKE_STEP = 10;
+/** Pledge windows the panel offers, in weeks. The shortest must cover GOAL_MIN_WINDOW_DAYS. */
+export const GOAL_WEEK_PRESETS = [2, 4, 6, 8] as const;
 /** Hard floor on a pledge's target, enforced in SQL as a CHECK.
  *
  * This is a coin-printer guard, not ergonomics: checkpoint i's threshold is

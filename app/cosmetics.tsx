@@ -1,5 +1,6 @@
 import { View, Text, StyleSheet, ScrollView, ActivityIndicator, Alert } from "react-native";
-import { Lock, Check } from "lucide-react-native";
+import Lock from "lucide-react-native/icons/lock";
+import Check from "lucide-react-native/icons/check";
 import { HardShadow } from "@/components/HardShadow";
 import { EquipPop } from "@/components/EquipPop";
 import { Halftone } from "@/components/Halftone";

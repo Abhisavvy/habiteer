@@ -698,7 +698,35 @@ describe("fn_complete_trackable — period week/month recurrence", () => {
     }
   });
 
-  it("bridges one under-quota prior week with a freeze token", async () => {
+  it("bridges one under-quota prior week with a freeze token, when a met week lies behind it", async () => {
+    const lastWeekStart = prevPeriodStart(weekStart(todayUTC()), "week");
+    const twoWeeksAgoStart = prevPeriodStart(lastWeekStart, "week");
+    const t = await makeTrackable({
+      kind: "habit",
+      period: "week",
+      quota: 3,
+      difficulty: "easy",
+      createdAt: prevPeriodStart(twoWeeksAgoStart, "week"),
+    });
+    await setFreezeBalance(1);
+    try {
+      await seedHistoricalCompletion(t.id, lastWeekStart, 0, 0, 0); // 1 completion last week, under quota 3
+      await seedHistoricalCompletion(t.id, twoWeeksAgoStart, 0, 0, 0); // two weeks ago: quota met
+      await seedHistoricalCompletion(t.id, addDays(twoWeeksAgoStart, 1), 0, 0, 0);
+      await seedHistoricalCompletion(t.id, addDays(twoWeeksAgoStart, 2), 0, 0, 0);
+      const { data, error } = await testClient.rpc("fn_complete_trackable", { p_id: t.id });
+      expect(error).toBeNull();
+      expect(data.streak_after).toBe(2); // last week bridged + two weeks ago met
+      expect(await getFreezeBalance()).toBe(0);
+      const { data: bridges } = await testClient.from("freeze_bridges").select("bridged_on").eq("trackable_id", t.id);
+      expect(bridges).toEqual([{ bridged_on: lastWeekStart }]);
+    } finally {
+      await cleanupTrackable(t.id);
+      await setFreezeBalance(0);
+    }
+  });
+
+  it("spends no token on an under-quota week with no met week behind it (review batch 3)", async () => {
     const lastWeekStart = prevPeriodStart(weekStart(todayUTC()), "week");
     const t = await makeTrackable({
       kind: "habit",
@@ -709,11 +737,11 @@ describe("fn_complete_trackable — period week/month recurrence", () => {
     });
     await setFreezeBalance(1);
     try {
-      await seedHistoricalCompletion(t.id, lastWeekStart, 0, 0, 0); // 1 completion last week, under quota 3
+      await seedHistoricalCompletion(t.id, lastWeekStart, 0, 0, 0); // 1 completion last week; nothing met before it
       const { data, error } = await testClient.rpc("fn_complete_trackable", { p_id: t.id });
       expect(error).toBeNull();
-      expect(data.streak_after).toBe(1); // bridged
-      expect(await getFreezeBalance()).toBe(0);
+      expect(data.streak_after).toBe(0);
+      expect(await getFreezeBalance()).toBe(1); // kept: no streak ran past the gap
     } finally {
       await cleanupTrackable(t.id);
       await setFreezeBalance(0);
@@ -943,6 +971,7 @@ describe("economy integrity — client write paths must be closed", () => {
   });
 
   it("rejects a direct reward_contributions insert (no free contributions)", async () => {
+    const xp = await seedXp(400); // groups need level 3
     const group = await makeGroup("contrib-direct");
     const reward = await makeSharedReward(group.id, 100);
     try {
@@ -954,6 +983,7 @@ describe("economy integrity — client write paths must be closed", () => {
     } finally {
       await cleanupSharedReward(reward.id);
       await cleanupGroup(group.id);
+      await cleanupTrackable(xp.trackableId);
     }
   });
 

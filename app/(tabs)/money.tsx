@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { ActivityIndicator, Pressable, RefreshControl, ScrollView, Text, View } from "react-native";
 import { router } from "expo-router";
 import { useFocusEffect } from "@react-navigation/native";
@@ -79,25 +79,31 @@ export default function MoneyTab() {
     setRefreshing(false);
   };
 
-  const rows = rowsQ.data ?? [];
-  const cats = catsQ.data ?? [];
-  const totals = monthTotals(rows, cats);
+  const rows = useMemo(() => rowsQ.data ?? [], [rowsQ.data]);
+  const cats = useMemo(() => catsQ.data ?? [], [catsQ.data]);
   const isCurrent = month === thisMonth;
   const day = isCurrent ? Number(todayStr.slice(8, 10)) : b.days;
-  const pace = paceVsLastMonth(rows, prevQ.data ?? [], cats, day);
-  const days = dailySpend(rows, month, cats);
-  const payees = topPayees(rows, cats, 5);
-  const big = bigPayments(rows, cats, BIG_PAYMENT_PAISE).slice(0, 5);
-  const byCategory = monthSummary(rows, cats, budgetsQ.data ?? [], b.start);
-  const moneyIn = receivedByCategory(rows, cats);
-  const spendShares = shares(spendParts(byCategory));
-  const shareOf = new Map(spendShares.map((x) => [x.key, x]));
-  const shareColor = new Map(
-    distinctColors(spendShares.map((x) => (x.key === "unsorted" ? theme.color.ember : cats.find((c) => c.id === x.key)?.color ?? theme.color.hero))).map(
-      (color, i) => [spendShares[i].key, color],
-    ),
-  );
-  const onCard = cardSpend(rows, cats);
+  // Every pass over the month's payments, once per data change rather than on
+  // every render (pull-to-refresh, toasts, the + button). Review follow-ups.
+  const { totals, pace, days, payees, big, byCategory, moneyIn, spendShares, shareOf, shareColor, onCard } = useMemo(() => {
+    const totals = monthTotals(rows, cats);
+    const pace = paceVsLastMonth(rows, prevQ.data ?? [], cats, day);
+    const days = dailySpend(rows, month, cats);
+    const payees = topPayees(rows, cats, 5);
+    const big = bigPayments(rows, cats, BIG_PAYMENT_PAISE).slice(0, 5);
+    const byCategory = monthSummary(rows, cats, budgetsQ.data ?? [], b.start);
+    const moneyIn = receivedByCategory(rows, cats);
+    const spendShares = shares(spendParts(byCategory));
+    const shareOf = new Map(spendShares.map((x) => [x.key, x]));
+    const colorOf = new Map(cats.map((c) => [c.id, c.color]));
+    const shareColor = new Map(
+      distinctColors(spendShares.map((x) => (x.key === "unsorted" ? theme.color.ember : colorOf.get(x.key) ?? theme.color.hero))).map(
+        (color, i) => [spendShares[i].key, color],
+      ),
+    );
+    const onCard = cardSpend(rows, cats);
+    return { totals, pace, days, payees, big, byCategory, moneyIn, spendShares, shareOf, shareColor, onCard };
+  }, [rows, cats, prevQ.data, budgetsQ.data, month, day, b.start]);
   const toSort = countQ.data ?? 0;
   const paceOf = (spentPaise: number, amountPaise: number) => budgetPace({ spentPaise, amountPaise, day, daysInMonth: b.days });
   const capBudget = statusQ.data?.find((x) => isCapBudget(x));
