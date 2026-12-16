@@ -1,6 +1,7 @@
 import { StyleSheet } from "react-native";
 import { theme } from "@/constants/theme";
 import { fonts } from "@/constants/fonts";
+import { CARD_TITLE } from "@/constants/typography";
 
 /** Shared look for the recipe screen: the app's hard-shadow comic style. */
 export const r = StyleSheet.create({
@@ -17,7 +18,7 @@ export const r = StyleSheet.create({
     shadowRadius: 0,
     elevation: 5,
   },
-  h2: { fontSize: 17, color: theme.color.ink, fontFamily: fonts.display700 },
+  h2: CARD_TITLE,
   body: { fontSize: 14, color: theme.color.ink, fontFamily: fonts.display600 },
   muted: { fontSize: 12, color: "rgba(36,27,51,0.6)", fontFamily: fonts.display600 },
   mono: { fontSize: 13, color: theme.color.ink, fontFamily: fonts.mono700 },

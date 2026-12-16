@@ -11,6 +11,7 @@ import type { Trackable } from "../api";
 import type { TrackableFormValues } from "../schemas";
 import { getReduceMotionCached } from "@/hooks/useReduceMotion";
 import { feedbackMedium, feedbackWarning } from "@/features/feedback/feedback";
+import { SheetHeader } from "@/components/Modal";
 
 /** A short back-and-forth shake — the field-error feedback for an invalid submit. */
 function shake(anim: Animated.Value): void {
@@ -167,12 +168,7 @@ export function TrackablePanel({
 
   return (
     <View style={styles.wrap}>
-      <View style={styles.headerRow}>
-        <Text style={styles.headerTitle}>{title}</Text>
-        <Pressable style={styles.closeBtn} onPress={onCancel} aria-label="Close">
-          <Text style={styles.closeBtnText}>✕</Text>
-        </Pressable>
-      </View>
+      <SheetHeader title={title} onClose={onCancel} />
 
       <HardShadow style={styles.panel} animatedStyle={{ transform: [{ translateX: shakeAnim }] }}>
         <View style={styles.row}>
@@ -420,19 +416,6 @@ export function TrackablePanel({
 
 const styles = StyleSheet.create({
   wrap: { gap: 14 },
-  headerRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
-  headerTitle: { fontSize: 24, color: theme.color.ink, fontFamily: fonts.heading, letterSpacing: 0.5, textTransform: "uppercase" },
-  closeBtn: {
-    width: 34,
-    height: 34,
-    borderWidth: 2.5,
-    borderColor: theme.color.ink,
-    backgroundColor: "#fff",
-    borderRadius: 9,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  closeBtnText: { fontWeight: "700", fontSize: 16, color: theme.color.ink, fontFamily: fonts.display700 },
   // Padding and gap only. The border, background and shadow live on the modal
   // sheet that wraps this form (components/Modal.tsx), so that the header row
   // and the Cancel/Save row — both siblings of this box, not children — sit

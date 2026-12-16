@@ -35,6 +35,7 @@ import { StaggerItem } from "@/components/StaggerItem";
 import { Ember, expressionForStreak } from "@/components/Ember";
 import { IdleEmber } from "@/components/IdleEmber";
 import { Halftone } from "@/components/Halftone";
+import { CoinBadge } from "@/components/CoinBadge";
 import { useProfileQuery } from "@/features/profile/useProfile";
 import { cardSkinFor } from "@/features/cosmetics/catalog";
 import { useReminderTap } from "@/features/navigation/reminderTap";
@@ -189,11 +190,7 @@ export default function Home() {
             <Ember size={40} expression={expressionForStreak(topCurrentStreak)} />
           </Pressable>
           <Text style={styles.logo}>HABITEER</Text>
-          <HardShadow style={styles.coinBadge}>
-            <Text style={styles.coinText}>
-              🪙 <AnimatedNumber value={coinBalance ?? 0} />
-            </Text>
-          </HardShadow>
+          <CoinBadge value={coinBalance ?? 0} />
           <View style={styles.freezeBadge}>
             <Text style={styles.freezeText}>❄️ {freezeBalance ?? 0}</Text>
           </View>
@@ -324,7 +321,7 @@ export default function Home() {
             <Text style={styles.cookEmoji}>💸</Text>
             <View style={{ flex: 1 }}>
               <Text style={styles.cookTitle}>{moneyInbox} payment{moneyInbox === 1 ? "" : "s"} to sort</Text>
-              <Text style={styles.cookBody}>A tap each, and the busiest payees go first.</Text>
+              <Text style={styles.cookBody}>A tap each, latest first.</Text>
             </View>
           </HardShadow>
         ) : null}
@@ -457,25 +454,6 @@ const styles = StyleSheet.create({
     elevation: 3,
   },
   logo: { flex: 1, fontSize: 26, color: theme.color.ink, letterSpacing: 0.5, fontFamily: fonts.heading },
-  // Coins dominate the header (filled yellow, hard offset shadow, larger mono) —
-  // the payout the whole product thesis is built around gets top visual weight.
-  coinBadge: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
-    borderWidth: theme.border,
-    borderColor: theme.color.ink,
-    borderRadius: 11,
-    paddingHorizontal: 11,
-    paddingVertical: 6,
-    backgroundColor: theme.color.yellow,
-    shadowColor: theme.color.ink,
-    shadowOffset: { width: 3, height: 3 },
-    shadowOpacity: 1,
-    shadowRadius: 0,
-    elevation: 4,
-  },
-  coinText: { fontWeight: "700", fontSize: 16, color: theme.color.ink, fontFamily: fonts.mono700 },
   // Freeze tokens: an info-blue chip with white mono text.
   freezeBadge: {
     flexDirection: "row",

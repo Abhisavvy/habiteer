@@ -6,7 +6,7 @@ import { fonts } from "@/constants/fonts";
 import { useAddAction } from "@/features/navigation/addAction";
 import { HardShadow } from "@/components/HardShadow";
 import { BackButton } from "@/components/BackButton";
-import { AnimatedNumber } from "@/components/AnimatedNumber";
+import { CoinBadge } from "@/components/CoinBadge";
 import { Halftone } from "@/components/Halftone";
 import { useCoinBalanceQuery } from "@/features/completions/useCompletions";
 import {
@@ -25,6 +25,7 @@ import { InsufficientFundsModal } from "@/features/rewards/components/Insufficie
 import { DeleteConfirmModal } from "@/components/DeleteConfirmModal";
 import { feedbackRedeem } from "@/features/feedback/feedback";
 import type { Reward } from "@/features/rewards/api";
+import { SCREEN_TITLE } from "@/constants/typography";
 
 type PanelState = { mode: "add" } | { mode: "edit"; reward: Reward } | null;
 
@@ -58,11 +59,7 @@ export default function Rewards() {
           <BackButton />
           <Text style={styles.title}>REWARDS</Text>
         </View>
-        <HardShadow style={styles.statBadge}>
-          <Text style={styles.statText}>
-            🪙 <AnimatedNumber value={balance} />
-          </Text>
-        </HardShadow>
+        <CoinBadge value={balance} />
       </View>
 
       <ScrollView contentContainerStyle={styles.scroll}>
@@ -83,6 +80,12 @@ export default function Rewards() {
             />
           ))}
         </View>
+
+        {!isLoading && !error && rewards?.length === 0 && (
+          <Text style={styles.emptyNote}>
+            No rewards yet. Add a treat you'd like, and buy it with the coins your habits earn.
+          </Text>
+        )}
 
         {!isLoading && !error && !panel && (
           <Pressable style={styles.addReward} onPress={() => setPanel({ mode: "add" })} aria-label="Add reward">
@@ -194,27 +197,12 @@ const styles = StyleSheet.create({
     paddingTop: 54,
     paddingBottom: 14,
   },
-  title: { fontSize: 26, color: theme.color.ink, letterSpacing: 0.5, fontFamily: fonts.heading },
-  statBadge: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 7,
-    borderWidth: theme.border,
-    borderColor: theme.color.ink,
-    borderRadius: 12,
-    paddingHorizontal: 13,
-    paddingVertical: 8,
-    backgroundColor: theme.color.yellow,
-    shadowColor: theme.color.ink,
-    shadowOffset: { width: 3, height: 3 },
-    shadowOpacity: 1,
-    shadowRadius: 0,
-    elevation: 3,
-  },
-  statText: { fontWeight: "700", fontSize: 19, color: theme.color.ink, fontFamily: fonts.mono700 },
+  title: SCREEN_TITLE,
   scroll: { paddingHorizontal: 14, paddingBottom: 40, gap: 14 },
   list: { gap: 12 },
   error: { textAlign: "center", marginTop: 40, color: theme.color.ink, opacity: 0.7 },
+  // Same as Groups' empty note (PLAN-ui-consistency.md §7).
+  emptyNote: { fontSize: 13, lineHeight: 19, color: theme.color.ink, opacity: 0.6, textAlign: "center", marginTop: 8, fontFamily: fonts.display600 },
   // Inline dashed "+ Add reward" (mock 03), alongside the floating HUD "+".
   addReward: {
     height: 48,

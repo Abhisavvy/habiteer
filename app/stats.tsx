@@ -24,6 +24,7 @@ import { PledgeRow } from "@/features/goals/components/PledgeRow";
 import { AbandonPledgeModal } from "@/features/goals/components/AbandonPledgeModal";
 import type { Trackable } from "@/features/trackables/api";
 import type { Goal } from "@/features/goals/api";
+import { SCREEN_TITLE } from "@/constants/typography";
 
 export default function Stats() {
   const { data: trackables, isLoading: loadingTrackables, refetch: refetchTrackables } = useTrackablesQuery();
@@ -271,7 +272,7 @@ const styles = StyleSheet.create({
     shadowRadius: 0,
     elevation: 2,
   },
-  title: { fontSize: 24, color: INK, fontFamily: fonts.heading, letterSpacing: 0.5 },
+  title: SCREEN_TITLE,
 
   recordsRow: { flexDirection: "row", gap: 9 },
   recordCard: {

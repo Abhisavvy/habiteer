@@ -10,6 +10,7 @@ import { useCategoriesQuery, useRangeQuery } from "@/features/money/ui/useMoney"
 import { MonthSwitcher } from "@/features/money/ui/components/MonthSwitcher";
 import { PaymentRow } from "@/features/money/ui/components/PaymentRow";
 import { m } from "@/features/money/ui/components/styles";
+import { PaperBackground } from "@/components/PaperBackground";
 
 type Params = { month?: string; day?: string; category?: string; q?: string; card?: string };
 
@@ -54,6 +55,7 @@ export default function AllPayments() {
 
   return (
     <View style={m.root}>
+      <PaperBackground id="payments-bg" />
       <ScrollView contentContainerStyle={m.scroll} keyboardShouldPersistTaps="handled">
         <View style={m.headerRow}>
           <BackButton />

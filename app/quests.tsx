@@ -12,6 +12,8 @@ import { activeQuestStatuses } from "@/features/quests/derived";
 import { questCopy } from "@/features/quests/catalog";
 import { today } from "@/features/trackables/today";
 import { weekStart, daysBetween } from "@/features/gamification/dates";
+import { SCREEN_TITLE } from "@/constants/typography";
+import { PaperBackground } from "@/components/PaperBackground";
 
 const CLAIM_CONFETTI_MS = 900;
 
@@ -39,6 +41,7 @@ export default function Quests() {
 
   return (
     <View style={styles.root}>
+      <PaperBackground id="quests-bg" />
       <ScrollView contentContainerStyle={styles.scroll}>
         <View style={styles.headerRow}>
           <HardShadow style={styles.backBtn} onPress={() => router.back()} aria-label="Back">
@@ -128,7 +131,7 @@ const styles = StyleSheet.create({
     shadowRadius: 0,
     elevation: 2,
   },
-  title: { fontWeight: "800", fontSize: 22, color: theme.color.ink, fontFamily: fonts.display700 },
+  title: SCREEN_TITLE,
   subtitle: { fontSize: 13, color: "rgba(26,21,35,0.6)", fontFamily: fonts.display600, marginTop: -4 },
   card: {
     backgroundColor: theme.color.card,

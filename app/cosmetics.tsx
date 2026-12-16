@@ -10,6 +10,7 @@ import { useProfileQuery, useTitleGrantsQuery, useEquipCosmetic } from "@/featur
 import { useCompletionsQuery } from "@/features/completions/useCompletions";
 import { overallProgress } from "@/features/completions/derived";
 import { AVATAR_COLORS, TITLES, CARD_SKINS } from "@/features/cosmetics/catalog";
+import { SCREEN_TITLE } from "@/constants/typography";
 
 export default function Cosmetics() {
   const { data: profile } = useProfileQuery();
@@ -157,7 +158,7 @@ const styles = StyleSheet.create({
     shadowRadius: 0,
     elevation: 2,
   },
-  title: { fontSize: 24, color: theme.color.ink, letterSpacing: 0.5, fontFamily: fonts.heading },
+  title: SCREEN_TITLE,
   sectionLabel: {
     fontWeight: "700",
     fontSize: 10,

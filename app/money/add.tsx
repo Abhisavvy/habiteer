@@ -9,6 +9,7 @@ import { categoriesFor, formatRupees } from "@/features/money/ui/derived";
 import { addDays, formatDay, parseRupeesInput, validDay } from "@/features/money/ui/describe";
 import { useAddManual, useCategoriesQuery, useTransactionQuery, useUpdateManual } from "@/features/money/ui/useMoney";
 import { m } from "@/features/money/ui/components/styles";
+import { PaperBackground } from "@/components/PaperBackground";
 
 /**
  * Add a cash payment, or edit one (`?id=`). Bank payments never come here:
@@ -72,6 +73,7 @@ export default function AddCashPayment() {
 
   return (
     <View style={m.root}>
+      <PaperBackground id="addpay-bg" />
       <ScrollView contentContainerStyle={m.scroll} keyboardShouldPersistTaps="handled">
         <View style={m.headerRow}>
           <BackButton />
@@ -151,8 +153,8 @@ export default function AddCashPayment() {
           />
         </HardShadow>
 
-        <HardShadow style={[m.button, !ready && { opacity: 0.45 }]} disabled={!ready || saving} onPress={save} haptic="medium">
-          <Text style={m.buttonText}>{saving ? "Saving…" : editing ? "Save changes" : "Add payment"}</Text>
+        <HardShadow style={[m.primary, !ready && { opacity: 0.45 }]} disabled={!ready || saving} onPress={save} haptic="medium">
+          <Text style={m.primaryText}>{saving ? "Saving…" : editing ? "Save changes" : "Add payment"}</Text>
         </HardShadow>
       </ScrollView>
     </View>

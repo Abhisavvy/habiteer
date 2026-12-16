@@ -16,6 +16,8 @@ import {
 } from "@/features/money/ui/useMoney";
 import { SortCard } from "@/features/money/ui/components/SortCard";
 import { useMarkInboxClear } from "@/features/quests/useQuests";
+import { SCREEN_TITLE } from "@/constants/typography";
+import { PaperBackground } from "@/components/PaperBackground";
 
 type Toast = { key: number; label: string; ids: string[]; ruleKeys: string[] };
 
@@ -89,6 +91,7 @@ export default function SortPayments() {
 
   return (
     <View style={styles.root}>
+      <PaperBackground id="sort-bg" />
       <ScrollView contentContainerStyle={styles.scroll}>
         <View style={styles.headerRow}>
           <BackButton />
@@ -150,7 +153,7 @@ const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: theme.color.paper },
   scroll: { paddingHorizontal: 16, paddingTop: 54, paddingBottom: 90, gap: 14 },
   headerRow: { flexDirection: "row", alignItems: "center", gap: 12 },
-  title: { flex: 1, fontSize: 22, color: theme.color.ink, fontFamily: fonts.display700 },
+  title: { flex: 1, ...SCREEN_TITLE },
   allDone: {
     backgroundColor: theme.color.success, borderWidth: theme.border, borderColor: theme.color.ink, borderRadius: theme.radius,
     padding: 15, gap: 4, shadowColor: theme.color.ink, shadowOffset: { width: 5, height: 5 }, shadowOpacity: 1, shadowRadius: 0, elevation: 5,

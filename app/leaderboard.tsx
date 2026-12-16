@@ -10,6 +10,7 @@ import { useLeaderboardQuery, useMyLeagueQuery, useSyncLeagueOnMount } from "@/f
 import { weekStart, type ISODate } from "@/features/gamification/dates";
 import { LEAGUE_PROMOTE_TOP, LEAGUE_RELEGATE_BOTTOM, type LeagueTier } from "@/features/gamification/constants";
 import { avatarColorFor, titleFor } from "@/features/cosmetics/catalog";
+import { SCREEN_TITLE } from "@/constants/typography";
 
 const TIER_COLORS: Record<LeagueTier, string> = {
   bronze: "#C58E4A",
@@ -178,7 +179,7 @@ const INK = theme.color.ink;
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: theme.color.paper },
   header: { paddingHorizontal: 16, paddingTop: 54, paddingBottom: 12 },
-  title: { fontSize: 26, color: INK, letterSpacing: 0.5, fontFamily: fonts.heading },
+  title: SCREEN_TITLE,
   scroll: { paddingHorizontal: 14, paddingBottom: 40, gap: 12 },
 
   banner: {

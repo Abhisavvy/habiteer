@@ -29,6 +29,9 @@ import { CARD_RADIUS, HALFTONE_H, HALFTONE_W, SHADOW_DX, SHADOW_DY, widgetPalett
  * `contentPadding` defaults to 12 (the Today widgets' own value) — the two
  * square 2×2 widgets use a bit more for their more spacious, centered layout.
  */
+/** How far the card fill sits inside the border, in dp, so no fill shows past it. */
+const FILL_INSET = 2;
+
 export function WidgetCardFrame({
   dark,
   contentPadding = 12,
@@ -74,14 +77,19 @@ export function WidgetCardFrame({
     >
       <OverlapWidget style={{ width: "match_parent", height: "match_parent", marginRight: SHADOW_DX, marginBottom: SHADOW_DY }}>
         {solidFill ? (
-          <FlexWidget style={{ width: "match_parent", height: "match_parent", backgroundColor: solidFill, borderRadius: CARD_RADIUS }} />
+          <FlexWidget
+            style={{ width: "match_parent", height: "match_parent", margin: FILL_INSET, backgroundColor: solidFill, borderRadius: CARD_RADIUS - FILL_INSET }}
+          />
         ) : (
+          // Rounded and set just inside the border: a square fill under a rounded
+          // border shows its corners and edges past the border (seen on a phone, 16 Dec).
           <ImageWidget
             image={p.halftone}
             imageWidth={HALFTONE_W}
             imageHeight={HALFTONE_H}
             resizeMode="stretch"
-            style={{ width: "match_parent", height: "match_parent" }}
+            radius={CARD_RADIUS - FILL_INSET}
+            style={{ width: "match_parent", height: "match_parent", margin: FILL_INSET }}
           />
         )}
 

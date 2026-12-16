@@ -11,6 +11,7 @@ import { useCategoriesQuery } from "@/features/money/ui/useMoney";
 import { m } from "@/features/money/ui/components/styles";
 import { useBudgetStatusQuery, useDeleteBudget, useSaveBudget } from "@/features/money/goals/useMoneyGoals";
 import { budgetLabel } from "@/features/money/goals/derived";
+import { PaperBackground } from "@/components/PaperBackground";
 
 /** Add or edit a monthly budget (`?id=`): one spending category, every card payment, or a cap on all spending. */
 export default function BudgetEditor() {
@@ -61,6 +62,7 @@ export default function BudgetEditor() {
 
   return (
     <View style={m.root}>
+      <PaperBackground id="budget-bg" />
       <ScrollView contentContainerStyle={m.scroll} keyboardShouldPersistTaps="handled">
         <View style={m.headerRow}>
           <BackButton />
@@ -101,8 +103,8 @@ export default function BudgetEditor() {
           {paise !== null ? <Text style={m.muted}>{formatRupees(paise)} a month, about {formatRupees(Math.round(paise / 30))} a day.</Text> : null}
         </HardShadow>
 
-        <HardShadow style={[m.button, !ready && { opacity: 0.45 }]} disabled={!ready || save.isPending} onPress={onSave} haptic="medium">
-          <Text style={m.buttonText}>{save.isPending ? "Saving…" : editing ? "Save budget" : "Add budget"}</Text>
+        <HardShadow style={[m.primary, !ready && { opacity: 0.45 }]} disabled={!ready || save.isPending} onPress={onSave} haptic="medium">
+          <Text style={m.primaryText}>{save.isPending ? "Saving…" : editing ? "Save budget" : "Add budget"}</Text>
         </HardShadow>
         {editing ? (
           <HardShadow style={[m.button, { backgroundColor: theme.color.danger }]} disabled={remove.isPending} onPress={onDelete}>

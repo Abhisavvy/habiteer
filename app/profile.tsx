@@ -2,9 +2,10 @@ import { useEffect, useState } from "react";
 import { View, Text, Pressable, TextInput, StyleSheet, ScrollView, ActivityIndicator, Platform } from "react-native";
 import { router } from "expo-router";
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import { ArrowLeft } from "lucide-react-native";
 import { HardShadow } from "@/components/HardShadow";
 import { Halftone } from "@/components/Halftone";
+import { BackButton } from "@/components/BackButton";
+import { SCREEN_TITLE } from "@/constants/typography";
 import { theme } from "@/constants/theme";
 import { fonts } from "@/constants/fonts";
 import { useAuth } from "@/features/auth/useAuth";
@@ -123,9 +124,10 @@ export default function Profile() {
     <View style={styles.root}>
       <Halftone color={theme.color.ink} opacity={0.1} id="profile-bg" />
       <ScrollView contentContainerStyle={styles.scroll}>
-        <HardShadow style={styles.backBtn} onPress={() => router.back()} aria-label="Back">
-          <ArrowLeft size={18} strokeWidth={2.5} color={theme.color.ink} />
-        </HardShadow>
+        <View style={styles.headerRow}>
+          <BackButton />
+          <Text style={styles.title}>Profile</Text>
+        </View>
 
         {/* Identity — centered avatar tile + name + level/title pill (mock 04) */}
         <View style={styles.identity}>
@@ -190,10 +192,8 @@ export default function Profile() {
           <Text style={styles.linkText}>🎨 Cosmetics</Text>
           <Text style={styles.linkArrow}>›</Text>
         </HardShadow>
-        <HardShadow style={styles.linkRow} onPress={() => router.push("/leaderboard")}>
-          <Text style={styles.linkText}>🏆 League</Text>
-          <Text style={styles.linkArrow}>›</Text>
-        </HardShadow>
+        {/* The League is off for now (owner, 16 Dec). Its screen, /leaderboard,
+            and its data stay; put its link back here to bring it back. */}
 
         <HardShadow style={styles.settingsCard}>
           <View style={styles.settingRow}>
@@ -250,22 +250,8 @@ const INK = theme.color.ink;
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: theme.color.paper },
   scroll: { paddingHorizontal: 16, paddingTop: 50, paddingBottom: 40, gap: 12 },
-  backBtn: {
-    width: 36,
-    height: 36,
-    borderWidth: theme.borders.standard,
-    borderColor: INK,
-    backgroundColor: theme.color.surface,
-    borderRadius: 10,
-    alignItems: "center",
-    justifyContent: "center",
-    alignSelf: "flex-start",
-    shadowColor: INK,
-    shadowOffset: { width: 2, height: 2 },
-    shadowOpacity: 1,
-    shadowRadius: 0,
-    elevation: 2,
-  },
+  headerRow: { flexDirection: "row", alignItems: "center", gap: 12 },
+  title: SCREEN_TITLE,
   identity: { alignItems: "center", gap: 6, paddingTop: 4 },
   avatar: {
     width: 84,

@@ -13,6 +13,7 @@ import { m } from "@/features/money/ui/components/styles";
 import {
   useAddContribution, useArchiveSavingsGoal, useContributionsQuery, useDeleteContribution, useSaveSavingsGoal, useSavingsGoalsQuery,
 } from "@/features/money/goals/useMoneyGoals";
+import { PaperBackground } from "@/components/PaperBackground";
 
 /** Last day of the month `n` months from today: "in 6 months" means by the end of that month. */
 const monthsAhead = (todayStr: string, n: number) => monthBounds(shiftMonth(todayStr.slice(0, 7), n)).end;
@@ -84,6 +85,7 @@ export default function SavingsEditor() {
 
   return (
     <View style={m.root}>
+      <PaperBackground id="saving-bg" />
       <ScrollView contentContainerStyle={m.scroll} keyboardShouldPersistTaps="handled">
         <View style={m.headerRow}>
           <BackButton />
@@ -123,14 +125,14 @@ export default function SavingsEditor() {
           </View>
           <View style={{ flexDirection: "row", gap: 8 }}>
             <TextInput style={[m.input, { flex: 1 }]} value={newCat} onChangeText={setNewCat} placeholder="New saving category, e.g. Trip fund" placeholderTextColor="rgba(36,27,51,0.35)" maxLength={30} />
-            <HardShadow style={[m.button, { width: 70 }]} disabled={!newCat.trim() || createCat.isPending} onPress={onNewCat}>
-              <Text style={m.buttonText}>Add</Text>
+            <HardShadow style={[m.primary, { width: 70 }]} disabled={!newCat.trim() || createCat.isPending} onPress={onNewCat}>
+              <Text style={m.primaryText}>Add</Text>
             </HardShadow>
           </View>
         </HardShadow>
 
-        <HardShadow style={[m.button, !ready && { opacity: 0.45 }]} disabled={!ready || save.isPending} onPress={onSave} haptic="medium">
-          <Text style={m.buttonText}>{save.isPending ? "Saving…" : editing ? "Save goal" : "Create goal"}</Text>
+        <HardShadow style={[m.primary, !ready && { opacity: 0.45 }]} disabled={!ready || save.isPending} onPress={onSave} haptic="medium">
+          <Text style={m.primaryText}>{save.isPending ? "Saving…" : editing ? "Save goal" : "Create goal"}</Text>
         </HardShadow>
 
         {editing ? (
@@ -143,7 +145,7 @@ export default function SavingsEditor() {
                 <TextInput style={[m.input, { flex: 1.4 }]} value={cNote} onChangeText={setCNote} placeholder="Note (optional)" placeholderTextColor="rgba(36,27,51,0.35)" maxLength={140} />
               </View>
               <HardShadow
-                style={[m.button, cPaise === null && { opacity: 0.45 }]}
+                style={[m.primary, cPaise === null && { opacity: 0.45 }]}
                 disabled={cPaise === null || addContrib.isPending}
                 onPress={() =>
                   cPaise !== null &&
@@ -153,7 +155,7 @@ export default function SavingsEditor() {
                   )
                 }
               >
-                <Text style={m.buttonText}>Add amount</Text>
+                <Text style={m.primaryText}>Add amount</Text>
               </HardShadow>
               {(contribQ.data ?? []).map((c) => (
                 <View key={c.id} style={m.row}>

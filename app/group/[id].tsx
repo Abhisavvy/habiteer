@@ -16,6 +16,7 @@ import { avatarColorFor } from "@/features/cosmetics/catalog";
 import { useSharedRewardsQuery, useCreateSharedReward, useContributeToReward } from "@/features/rewards/useRewards";
 import { SharedRewardCard } from "@/features/rewards/components/SharedRewardCard";
 import { RewardPanel } from "@/features/rewards/components/RewardPanel";
+import { SCREEN_TITLE } from "@/constants/typography";
 
 // PLAN.md §9 — mirrors the "create groups at level 3" WITH CHECK in rls.sql,
 // which also gates shared-reward creation. The server is authoritative.
@@ -185,7 +186,7 @@ const styles = StyleSheet.create({
     shadowRadius: 0,
     elevation: 2,
   },
-  title: { flex: 1, fontSize: 24, color: INK, fontFamily: fonts.heading, letterSpacing: 0.5 },
+  title: { flex: 1, ...SCREEN_TITLE },
   scroll: { paddingHorizontal: 14, paddingBottom: 40, gap: 14 },
   error: { textAlign: "center", marginTop: 40, color: INK, opacity: 0.7 },
 

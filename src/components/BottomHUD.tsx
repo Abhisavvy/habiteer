@@ -6,6 +6,8 @@ import { HardShadow } from "@/components/HardShadow";
 import { theme } from "@/constants/theme";
 import { fonts } from "@/constants/fonts";
 import { useAddAction } from "@/features/navigation/addAction";
+import { useOverlays } from "@/features/navigation/overlays";
+import { SCRIM_TINT } from "@/components/Modal";
 import { feedbackLight } from "@/features/feedback/feedback";
 
 const TABS: { name: string; label: string }[] = [
@@ -93,14 +95,17 @@ function TabIcon({ name, active }: { name: string; active: boolean }) {
  * 52px center well the raised ember "+" sits in. The active tab reads as a
  * solid gold glyph, the rest as parchment-dim outlines. 4 tabs
  * (Today/Money/Recipes/Groups, PLAN-money-insights.md §2); Rewards and
- * weekly quests are cards on Today, the league is linked from Profile, and
- * Profile lives on the Ember header tile.
+ * weekly quests are cards on Today, the league is off for now (its screen
+ * stays), and Profile lives on the Ember header tile.
  * Passed to expo-router's Tabs via the `tabBar` render prop.
  */
 export function BottomHUD({ state, navigation }: BottomTabBarProps) {
   const insets = useSafeAreaInsets();
   const handler = useAddAction((s) => s.handler);
   const trigger = useAddAction((s) => s.trigger);
+  // While a pop-up is open the bar sits under the same backdrop and takes no
+  // taps, and the "+" hides (PLAN-ui-consistency.md §6).
+  const dimmed = useOverlays((s) => s.open > 0);
 
   const tabEls = TABS.map((tab) => {
     const routeIndex = state.routes.findIndex((r) => r.name === tab.name);
@@ -125,8 +130,8 @@ export function BottomHUD({ state, navigation }: BottomTabBarProps) {
   });
 
   return (
-    <View style={[styles.wrap, { paddingBottom: insets.bottom + 8 }]} pointerEvents="box-none">
-      {handler && (
+    <View style={[styles.wrap, { paddingBottom: insets.bottom + 8 }]} pointerEvents={dimmed ? "none" : "box-none"}>
+      {handler && !dimmed && (
         <View style={styles.floatWrap} pointerEvents="box-none">
           <HardShadow style={styles.floatBtn} onPress={trigger} aria-label="Add">
             <Svg width={30} height={30} viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth={3.4} strokeLinecap="round">
@@ -142,6 +147,7 @@ export function BottomHUD({ state, navigation }: BottomTabBarProps) {
         {tabEls[2]}
         {tabEls[3]}
       </View>
+      {dimmed ? <View style={[StyleSheet.absoluteFillObject, { backgroundColor: SCRIM_TINT }]} pointerEvents="none" /> : null}
     </View>
   );
 }

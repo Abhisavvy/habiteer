@@ -11,6 +11,7 @@ import { useBankBalance } from "@/features/money/ui/useBalance";
 import { useCategoriesQuery, useSaveKnownBalance } from "@/features/money/ui/useMoney";
 import { PaymentRow } from "@/features/money/ui/components/PaymentRow";
 import { m } from "@/features/money/ui/components/styles";
+import { PaperBackground } from "@/components/PaperBackground";
 
 const SOURCE = { statement: "Bank statement", you: "You, from your bank app", sms: "Bank SMS" } as const;
 const SHOWN = 40;
@@ -46,6 +47,7 @@ export default function BalanceScreen() {
 
   return (
     <View style={m.root}>
+      <PaperBackground id="balance-bg" />
       <ScrollView contentContainerStyle={m.scroll} keyboardShouldPersistTaps="handled">
         <View style={m.headerRow}>
           <BackButton />
@@ -93,12 +95,12 @@ export default function BalanceScreen() {
                 </Text>
               ) : null}
               <HardShadow
-                style={[m.button, (paise === null || save.isPending) && { opacity: 0.45 }]}
+                style={[m.primary, (paise === null || save.isPending) && { opacity: 0.45 }]}
                 disabled={paise === null || save.isPending}
                 onPress={onSave}
                 haptic="medium"
               >
-                <Text style={m.buttonText}>{save.isPending ? "Saving…" : "My bank shows this"}</Text>
+                <Text style={m.primaryText}>{save.isPending ? "Saving…" : "My bank shows this"}</Text>
               </HardShadow>
               {saved ? (
                 <Text style={[m.muted, { color: theme.color.ink }]}>

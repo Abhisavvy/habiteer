@@ -16,6 +16,7 @@ import {
 } from "@/features/money/ui/useMoney";
 import { statusText } from "@/features/money/ui/components/PaymentRow";
 import { m } from "@/features/money/ui/components/styles";
+import { PaperBackground } from "@/components/PaperBackground";
 
 type Toast = { key: number; label: string; undo: () => void };
 type Prev = Pick<InboxTxn, "status" | "categoryId">;
@@ -142,6 +143,7 @@ export default function PaymentDetail() {
 
   return (
     <View style={m.root}>
+      <PaperBackground id="payment-bg" />
       <ScrollView contentContainerStyle={m.scroll} keyboardShouldPersistTaps="handled">
         <View style={m.headerRow}>
           <BackButton />
@@ -218,11 +220,11 @@ export default function PaymentDetail() {
           />
           {noteChanged ? (
             <HardShadow
-              style={m.button}
+              style={m.primary}
               disabled={noteM.isPending}
               onPress={() => noteM.mutate({ id: t.id, note }, { onError: fail })}
             >
-              <Text style={m.buttonText}>{noteM.isPending ? "Saving…" : "Save note"}</Text>
+              <Text style={m.primaryText}>{noteM.isPending ? "Saving…" : "Save note"}</Text>
             </HardShadow>
           ) : null}
         </HardShadow>
@@ -266,8 +268,8 @@ export default function PaymentDetail() {
 
         {manual ? (
           <View style={{ flexDirection: "row", gap: 10 }}>
-            <HardShadow style={[m.button, { flex: 1 }]} onPress={() => router.push({ pathname: "/money/add", params: { id: t.id } })}>
-              <Text style={m.buttonText}>Edit</Text>
+            <HardShadow style={[m.primary, { flex: 1 }]} onPress={() => router.push({ pathname: "/money/add", params: { id: t.id } })}>
+              <Text style={m.primaryText}>Edit</Text>
             </HardShadow>
             <HardShadow style={[m.button, { flex: 1, backgroundColor: theme.color.danger }]} disabled={deleteM.isPending} onPress={onDelete}>
               <Text style={[m.buttonText, { color: theme.on.danger }]}>Delete</Text>
