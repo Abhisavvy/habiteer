@@ -1,5 +1,6 @@
 import { supabase } from "@/lib/supabase/client";
 import { insertTrackableSchema, updateTrackableSchema, type TrackableFormValues, type TrackableUpdateValues } from "./schemas";
+import { currentUserId } from "@/lib/supabase/session";
 
 export type Trackable = {
   id: string;
@@ -53,13 +54,12 @@ export async function fetchTrackables(): Promise<Trackable[]> {
 
 export async function createTrackable(values: TrackableFormValues): Promise<Trackable> {
   const parsed = insertTrackableSchema.parse(values);
-  const { data: userData, error: userError } = await supabase.auth.getUser();
-  if (userError) throw userError;
+  const uid = await currentUserId();
 
   const { data, error } = await supabase
     .from("trackables")
     .insert({
-      user_id: userData.user!.id,
+      user_id: uid,
       kind: parsed.kind,
       name: parsed.name,
       emoji: parsed.emoji,

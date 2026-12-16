@@ -3650,3 +3650,23 @@ From the code review, batch 4. App only; no database change.
 ### Verification
 - 10 new unit tests, red first, including static checks on the root layout, `router.push("/(tabs)")` and the pop-up rules. 722 pass, tsc clean.
 - Phone checks are done with the release build at the end of the batches.
+
+## Review batch 5: speed, battery and size (16 Dec, night)
+
+From the code review, batch 5. App only; no database change.
+
+- **Freshness window.** `QUERY_DEFAULTS`: data stays fresh for 30 seconds and a failed fetch retries once, not three times. Opening a screen no longer refetches what another just loaded.
+- **No auth round trips.** `currentUserId()` reads the stored session. The 13 `getUser()` calls, one network round trip before each insert or update, are gone. RLS still checks every row on the server.
+- **Saves don't wait.** All 19 mutations fire their invalidation instead of awaiting it. Filing or marking a transfer takes the payment out of the cached inbox at once (`withoutPayment`, `countAfterFiling`, tested), so Sort shows the next card without a round trip. Deleting a cash payment drops its cached row first, which removes the ~7-second hang.
+- **One widget wake-up per group.** Only Today, Daily strip and Sort the loot keep a 30-minute period. Each redraws the rest of its group (`siblingsToRedraw`, tested). Trade-off: a widget whose group refresher isn't placed updates only when the app opens.
+- **Session refresh in front only.** The Supabase token refresh starts and stops with the app's foreground state, as Supabase recommends for React Native.
+- **Drizzle out of the app bundle.** The reward, group and trackable form schemas are hand-written zod. A test fails if app code imports `drizzle-zod`, `drizzle-orm` or the DB schema again.
+
+### Verification
+- 12 new tests, red first: pure helpers plus static guards for each rule above. 734 pass, tsc clean.
+
+### Open (from the review's speed section)
+- All payments as a FlatList, and memoised derived values on the Money tab.
+- Slim columns for the balance history, one shared range for Sort's count, and capping the widget refresh's months.
+- Skipping the money-widget queries when no money widget is placed.
+- Per-icon lucide imports, loading only the font weights in use, and lazy-loading the widget handler. Measure with Expo Atlas first.

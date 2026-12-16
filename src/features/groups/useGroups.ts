@@ -22,7 +22,9 @@ export function useCreateGroup() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (values: GroupFormValues) => createGroup(values),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: GROUPS_KEY }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: GROUPS_KEY });
+    },
   });
 }
 
@@ -30,6 +32,8 @@ export function useJoinGroup() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (code: string) => joinGroup(code),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: GROUPS_KEY }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: GROUPS_KEY });
+    },
   });
 }

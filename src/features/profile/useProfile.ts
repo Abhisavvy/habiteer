@@ -31,6 +31,8 @@ export function useEquipCosmetic() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: ({ kind, id }: { kind: "avatarColor" | "title" | "cardSkin"; id: string }) => equipCosmetic(kind, id),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: PROFILE_KEY }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: PROFILE_KEY });
+    },
   });
 }

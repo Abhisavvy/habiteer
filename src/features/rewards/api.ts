@@ -1,5 +1,6 @@
 import { supabase } from "@/lib/supabase/client";
 import { insertRewardSchema, updateRewardSchema, type RewardFormValues, type RewardUpdateValues } from "./schemas";
+import { currentUserId } from "@/lib/supabase/session";
 
 export type Reward = {
   id: string;
@@ -34,13 +35,12 @@ export async function fetchRewards(): Promise<Reward[]> {
 
 export async function createReward(values: RewardFormValues): Promise<Reward> {
   const parsed = insertRewardSchema.parse(values);
-  const { data: userData, error: userError } = await supabase.auth.getUser();
-  if (userError) throw userError;
+  const uid = await currentUserId();
 
   const { data, error } = await supabase
     .from("rewards")
     .insert({
-      user_id: userData.user!.id,
+      user_id: uid,
       kind: "personal",
       name: parsed.name,
       emoji: parsed.emoji,

@@ -1,4 +1,5 @@
-import type { WidgetTaskHandlerProps } from "react-native-android-widget";
+import { requestWidgetUpdate, type WidgetTaskHandlerProps } from "react-native-android-widget";
+import { siblingsToRedraw } from "./widgetGroups";
 import { HabitWidget } from "./HabitWidget";
 import { TodayWidgetExpanded } from "./TodayWidgetExpanded";
 import { CompanionWidget } from "./CompanionWidget";
@@ -124,6 +125,11 @@ async function renderLife(props: WidgetTaskHandlerProps) {
   }
   const rendered = renderLifeWidget(props.widgetInfo.widgetName, money, pantry, props.widgetInfo.height, now);
   if (rendered) props.renderWidget(rendered);
+  if (props.widgetAction === "WIDGET_UPDATE") {
+    for (const widgetName of siblingsToRedraw(props.widgetInfo.widgetName)) {
+      await requestWidgetUpdate({ widgetName, renderWidget: (info) => renderLifeWidget(widgetName, money, pantry, info.height, now)! });
+    }
+  }
 }
 
 /** Pantry's ✕: drop the item from the widget at once, then tell the server (best effort, like the habit tap). */
@@ -169,6 +175,12 @@ export const widgetTaskHandler = async (props: WidgetTaskHandlerProps) => {
       const current = await currentSnapshot();
       const rendered = renderForWidget(name, current, props.widgetInfo.height);
       if (rendered) props.renderWidget(rendered);
+      // A refresher's periodic update redraws the rest of the habit widgets from the same snapshot.
+      if (props.widgetAction === "WIDGET_UPDATE") {
+        for (const widgetName of siblingsToRedraw(name)) {
+          await requestWidgetUpdate({ widgetName, renderWidget: (info) => renderForWidget(widgetName, current, info.height)! });
+        }
+      }
       break;
     }
 

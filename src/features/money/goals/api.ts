@@ -1,4 +1,5 @@
 import { supabase } from "@/lib/supabase/client";
+import { currentUserId } from "@/lib/supabase/session";
 
 /**
  * A monthly budget: one category, or `instrument` 'card' (every card payment,
@@ -24,11 +25,10 @@ export async function fetchBudgetStatus(monthStart: string): Promise<BudgetStatu
 export type BudgetInput = { name: string; categoryId: string | null; instrument: "card" | null; amountPaise: number };
 
 export async function createBudget(b: BudgetInput): Promise<void> {
-  const { data: u, error: ue } = await supabase.auth.getUser();
-  if (ue) throw ue;
+  const uid = await currentUserId();
   const { error } = await supabase
     .from("budgets")
-    .insert({ user_id: u.user!.id, name: b.name, category_id: b.categoryId, instrument: b.instrument, amount_paise: b.amountPaise, period: "month" });
+    .insert({ user_id: uid, name: b.name, category_id: b.categoryId, instrument: b.instrument, amount_paise: b.amountPaise, period: "month" });
   if (error) throw error;
 }
 
@@ -139,12 +139,11 @@ export async function fetchSavingsGoals(): Promise<SavingsGoal[]> {
 export type SavingsInput = Omit<SavingsGoal, "id">;
 
 export async function createSavingsGoal(g: SavingsInput): Promise<string> {
-  const { data: u, error: ue } = await supabase.auth.getUser();
-  if (ue) throw ue;
+  const uid = await currentUserId();
   const { data, error } = await supabase
     .from("savings_goals")
     .insert({
-      user_id: u.user!.id, name: g.name.trim(), target_paise: g.targetPaise, starts_on: g.startsOn, target_on: g.targetOn,
+      user_id: uid, name: g.name.trim(), target_paise: g.targetPaise, starts_on: g.startsOn, target_on: g.targetOn,
       category_ids: g.categoryIds,
     })
     .select("id")
@@ -200,11 +199,10 @@ export async function fetchContributions(goalId: string): Promise<Contribution[]
 }
 
 export async function addContribution(goalId: string, c: { amountPaise: number; on: string; note: string }): Promise<void> {
-  const { data: u, error: ue } = await supabase.auth.getUser();
-  if (ue) throw ue;
+  const uid = await currentUserId();
   const { error } = await supabase
     .from("savings_contributions")
-    .insert({ user_id: u.user!.id, goal_id: goalId, amount_paise: c.amountPaise, on: c.on, note: c.note.trim() || null });
+    .insert({ user_id: uid, goal_id: goalId, amount_paise: c.amountPaise, on: c.on, note: c.note.trim() || null });
   if (error) throw error;
 }
 

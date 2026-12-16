@@ -2,18 +2,34 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   addManual, createCategory, deleteManual, fetchBudgets, fetchCategories, fetchInbox, fetchInboxCount, fetchPayeeHistory,
   fetchKnownBalances, fetchRange, fetchSince, fetchTransaction, fileTransaction, ignoreTransaction, markTransfer, saveKnownBalance, setNote,
-  unfileTransactions, updateManual, type ManualInput,
+  unfileTransactions, updateManual, type InboxTxn, type ManualInput,
 } from "./api";
 import { isPaymentQuery } from "./queryKeys";
+import { countAfterFiling, withoutPayment } from "./optimistic";
 
 const KEYS = {
   inbox: ["moneyInbox"], count: ["moneyInboxCount"], since: ["moneySince"], cats: ["moneyCategories"], budgets: ["moneyBudgets"],
   range: ["moneyRange"], txn: ["moneyTxn"], history: ["moneyHistory"], balances: ["moneyBalances"],
 };
-/** Everything that changes when a payment is filed, edited, added or removed, budget and goal figures included. */
+/**
+ * Everything that changes when a payment is filed, edited, added or removed,
+ * budget and goal figures included. Fired, not awaited: a save no longer
+ * waits for every payment list to reload before it finishes (review batch 5).
+ */
 function useInvalidateMoney() {
   const qc = useQueryClient();
-  return () => qc.invalidateQueries({ predicate: (q) => isPaymentQuery(q.queryKey) });
+  return () => {
+    void qc.invalidateQueries({ predicate: (q) => isPaymentQuery(q.queryKey) });
+  };
+}
+
+/** Takes a filed payment out of the cached inbox at once, so Sort shows the next card without waiting for the server. */
+function useDropFromInbox() {
+  const qc = useQueryClient();
+  return (id: string) => {
+    qc.setQueryData(KEYS.inbox, (rows: InboxTxn[] | undefined) => withoutPayment(rows, id));
+    qc.setQueryData(KEYS.count, (n: number | undefined) => countAfterFiling(n));
+  };
 }
 
 export const useInboxQuery = () => useQuery({ queryKey: KEYS.inbox, queryFn: fetchInbox });
@@ -49,8 +65,17 @@ export function useUpdateManual() {
 }
 
 export function useDeleteManual() {
+  const qc = useQueryClient();
   const invalidate = useInvalidateMoney();
-  return useMutation({ mutationFn: (id: string) => deleteManual(id), onSuccess: invalidate });
+  return useMutation({
+    mutationFn: (id: string) => deleteManual(id),
+    // Forget the deleted row first: refetching it was what hung the screen for ~7 seconds.
+    onSuccess: (_res, id) => {
+      qc.removeQueries({ queryKey: [...KEYS.txn, id] });
+      qc.removeQueries({ queryKey: [...KEYS.history, id] });
+      invalidate();
+    },
+  });
 }
 
 export function useCreateCategory() {
@@ -58,21 +83,32 @@ export function useCreateCategory() {
   return useMutation({
     mutationFn: (v: string | { name: string; kind: "expense" | "saving" | "income" }) =>
       typeof v === "string" ? createCategory(v) : createCategory(v.name, v.kind),
-    onSuccess: () => qc.invalidateQueries({ queryKey: KEYS.cats }),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: KEYS.cats });
+    },
   });
 }
 
 export function useFileTransaction() {
   const invalidate = useInvalidateMoney();
+  const drop = useDropFromInbox();
   return useMutation({
     mutationFn: ({ id, categoryId, remember }: { id: string; categoryId: string; remember: boolean }) => fileTransaction(id, categoryId, remember),
+    onMutate: ({ id }) => drop(id),
     onSuccess: invalidate,
+    onError: invalidate, // put it back
   });
 }
 
 export function useMarkTransfer() {
   const invalidate = useInvalidateMoney();
-  return useMutation({ mutationFn: ({ id, remember }: { id: string; remember: boolean }) => markTransfer(id, remember), onSuccess: invalidate });
+  const drop = useDropFromInbox();
+  return useMutation({
+    mutationFn: ({ id, remember }: { id: string; remember: boolean }) => markTransfer(id, remember),
+    onMutate: ({ id }) => drop(id),
+    onSuccess: invalidate,
+    onError: invalidate, // put it back
+  });
 }
 
 export function useUnfile() {
@@ -89,5 +125,7 @@ export const useKnownBalancesQuery = () => useQuery({ queryKey: KEYS.balances, q
 /** Saves the balance the bank app shows now. */
 export function useSaveKnownBalance() {
   const qc = useQueryClient();
-  return useMutation({ mutationFn: saveKnownBalance, onSuccess: () => qc.invalidateQueries({ queryKey: KEYS.balances }) });
+  return useMutation({ mutationFn: saveKnownBalance, onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: KEYS.balances });
+    } });
 }

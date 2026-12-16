@@ -1,5 +1,6 @@
 import { supabase } from "@/lib/supabase/client";
 import type { LeagueTier } from "@/features/gamification/constants";
+import { currentUserId } from "@/lib/supabase/session";
 
 export type LeaderboardRow = {
   id: string;
@@ -54,11 +55,11 @@ export async function syncLeague(): Promise<LeagueSyncResult> {
 }
 
 export async function fetchMyLeague(): Promise<LeagueTier | null> {
-  const { data: userData } = await supabase.auth.getUser();
+  const uid = await currentUserId();
   const { data, error } = await supabase
     .from("league_standings")
     .select("tier")
-    .eq("user_id", userData.user!.id)
+    .eq("user_id", uid)
     .order("week", { ascending: false })
     .limit(1)
     .maybeSingle();

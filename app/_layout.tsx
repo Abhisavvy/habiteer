@@ -15,6 +15,7 @@ import { useConnectionToast } from "@/features/system/connectionToast";
 import { useTrackablesQuery } from "@/features/trackables/useTrackables";
 import { useReminderSync } from "@/features/reminders/useReminderSync";
 import { useNotificationTapHandler } from "@/features/reminders/useNotificationTap";
+import { QUERY_DEFAULTS } from "@/lib/query/defaults";
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
 
@@ -57,6 +58,7 @@ export default function RootLayout() {
   const [queryClient] = useState(
     () =>
       new QueryClient({
+        defaultOptions: { queries: QUERY_DEFAULTS },
         queryCache: new QueryCache({
           onError: (err) => {
             if (isConnectionError(err))
