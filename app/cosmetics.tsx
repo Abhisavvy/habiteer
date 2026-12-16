@@ -88,7 +88,7 @@ export default function Cosmetics() {
                       {locked ? (
                         <View style={styles.titleLockBadge}>
                           <Lock size={12} strokeWidth={2.5} color={theme.color.ink} />
-                          <Text style={styles.titleLockText}>{t.earned ? "KEEP A PLEDGE" : `LVL ${t.level}`}</Text>
+                          <Text style={styles.titleLockText}>{t.earned ? (t.hint ?? "EARNED") : `LVL ${t.level}`}</Text>
                         </View>
                       ) : equipped ? (
                         <Text style={styles.titleEquippedText}>Equipped ✓</Text>

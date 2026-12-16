@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { ActivityIndicator, Alert, ScrollView, StyleSheet, Text, View } from "react-native";
 import { router } from "expo-router";
 import { HardShadow } from "@/components/HardShadow";
@@ -14,6 +14,7 @@ import {
   useCategoriesQuery, useCreateCategory, useFileTransaction, useInboxQuery, useMarkTransfer, useSinceQuery, useUnfile,
 } from "@/features/money/ui/useMoney";
 import { SortCard } from "@/features/money/ui/components/SortCard";
+import { useMarkInboxClear } from "@/features/quests/useQuests";
 
 type Toast = { key: number; label: string; ids: string[]; ruleKeys: string[] };
 
@@ -46,6 +47,13 @@ export default function SortPayments() {
   const cats = catsQ.data ?? [];
   const recent = sinceQ.data ?? [];
   const current = inbox.length ? inbox[skip % inbox.length] : null;
+  // "Sort the loot": emptying the inbox counts for today (server re-checks it).
+  const markClear = useMarkInboxClear();
+  const empty = inboxQ.isSuccess && inbox.length === 0;
+  useEffect(() => {
+    if (empty) markClear.mutate();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [empty]);
   const busy = fileM.isPending || transferM.isPending || createCat.isPending;
 
   const done = (res: FileResult, what: string) => {

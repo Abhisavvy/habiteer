@@ -57,7 +57,11 @@ export function useDeleteManual() {
 
 export function useCreateCategory() {
   const qc = useQueryClient();
-  return useMutation({ mutationFn: (name: string) => createCategory(name), onSuccess: () => qc.invalidateQueries({ queryKey: KEYS.cats }) });
+  return useMutation({
+    mutationFn: (v: string | { name: string; kind: "expense" | "saving" }) =>
+      typeof v === "string" ? createCategory(v) : createCategory(v.name, v.kind),
+    onSuccess: () => qc.invalidateQueries({ queryKey: KEYS.cats }),
+  });
 }
 
 export function useFileTransaction() {

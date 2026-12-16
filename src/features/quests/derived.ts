@@ -10,8 +10,17 @@ export type QuestStatus = {
   active: boolean; // within its event window (always true for windowless quests)
 };
 
-/** Value of a quest metric over the current ISO week (completions on/after weekStartDate). */
-export function questMetricValue(metric: QuestMetric, completions: Completion[], weekStartDate: ISODate): number {
+/**
+ * Value of a quest metric over the current ISO week (on/after weekStartDate).
+ * `inboxClearDays` are the days the money inbox was seen empty
+ * (money_inbox_clears), for "Sort the loot".
+ */
+export function questMetricValue(
+  metric: QuestMetric,
+  completions: Completion[],
+  weekStartDate: ISODate,
+  inboxClearDays: ISODate[] = []
+): number {
   const inWeek = completions.filter((c) => c.completedOn >= weekStartDate);
   switch (metric) {
     case "completions":
@@ -20,6 +29,8 @@ export function questMetricValue(metric: QuestMetric, completions: Completion[],
       return new Set(inWeek.map((c) => c.completedOn)).size;
     case "coins_earned":
       return inWeek.reduce((sum, c) => sum + c.coinsEarned, 0);
+    case "inbox_clear_days":
+      return new Set(inboxClearDays.filter((d) => d >= weekStartDate)).size;
   }
 }
 
@@ -28,8 +39,8 @@ export function isQuestActive(quest: QuestDef, today: ISODate): boolean {
   return (!quest.activeFrom || today >= quest.activeFrom) && (!quest.activeUntil || today <= quest.activeUntil);
 }
 
-export function questStatus(quest: QuestDef, completions: Completion[], today: ISODate): QuestStatus {
-  const progress = questMetricValue(quest.metric, completions, weekStart(today));
+export function questStatus(quest: QuestDef, completions: Completion[], today: ISODate, inboxClearDays: ISODate[] = []): QuestStatus {
+  const progress = questMetricValue(quest.metric, completions, weekStart(today), inboxClearDays);
   return {
     quest,
     progress,
@@ -40,8 +51,8 @@ export function questStatus(quest: QuestDef, completions: Completion[], today: I
 }
 
 /** Statuses for every quest currently in-window (events outside their window are dropped). */
-export function activeQuestStatuses(completions: Completion[], today: ISODate): QuestStatus[] {
-  return QUESTS.map((q) => questStatus(q, completions, today)).filter((s) => s.active);
+export function activeQuestStatuses(completions: Completion[], today: ISODate, inboxClearDays: ISODate[] = []): QuestStatus[] {
+  return QUESTS.map((q) => questStatus(q, completions, today, inboxClearDays)).filter((s) => s.active);
 }
 
 export type FeaturedQuest = QuestStatus & { claimed: boolean };
@@ -60,14 +71,19 @@ export type FeaturedQuest = QuestStatus & { claimed: boolean };
 export function featuredQuestStatus(
   completions: Completion[],
   claims: { questId: string; week: ISODate }[],
-  today: ISODate
+  today: ISODate,
+  inboxClearDays?: ISODate[]
 ): FeaturedQuest | null {
   const week = weekStart(today);
   const claimedIds = new Set(claims.filter((c) => c.week === week).map((c) => c.questId));
-  const statuses: FeaturedQuest[] = activeQuestStatuses(completions, today).map((s) => ({
-    ...s,
-    claimed: claimedIds.has(s.quest.id),
-  }));
+  const statuses: FeaturedQuest[] = activeQuestStatuses(completions, today, inboxClearDays)
+    // Without the inbox data (the widget has none), "Sort the loot" would show
+    // 0 whatever the truth, so it is left out rather than shown wrong.
+    .filter((s) => inboxClearDays !== undefined || s.quest.metric !== "inbox_clear_days")
+    .map((s) => ({
+      ...s,
+      claimed: claimedIds.has(s.quest.id),
+    }));
   if (statuses.length === 0) return null;
 
   const unclaimedMet = statuses.filter((s) => s.met && !s.claimed);

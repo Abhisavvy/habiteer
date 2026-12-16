@@ -148,6 +148,10 @@ as $$
     when 'master' then 10
     when 'legend' then 20
     when 'marathoner' then 9999
+    when 'stasher' then 9999
+    when 'nest_builder' then 9999
+    when 'vault_keeper' then 9999
+    when 'goal_getter' then 9999
     else 9999
   end;
 $$;
@@ -178,6 +182,7 @@ as $$
     when 'busy_bee' then 'completions'
     when 'steady' then 'active_days'
     when 'coin_rush' then 'coins_earned'
+    when 'sort_the_loot' then 'inbox_clear_days'
     when 'weekend_warrior' then 'completions'
     else null
   end;
@@ -193,6 +198,7 @@ as $$
     when 'busy_bee' then 15
     when 'steady' then 5
     when 'coin_rush' then 200
+    when 'sort_the_loot' then 4
     when 'weekend_warrior' then 8
     else 0
   end;
@@ -207,7 +213,8 @@ as $$
   select case p_id
     when 'busy_bee' then 40
     when 'steady' then 30
-    when 'coin_rush' then 50
+    when 'coin_rush' then 30
+    when 'sort_the_loot' then 20
     when 'weekend_warrior' then 60
     else 0
   end;
@@ -316,4 +323,85 @@ immutable
 set search_path = public, pg_catalog
 as $$
   select round(p_staked::numeric * 0.5)::int;
+$$;
+
+create or replace function public.budget_checkpoint_count()
+returns int
+language sql
+immutable
+set search_path = public, pg_catalog
+as $$
+  select 3;
+$$;
+
+-- Day of the month whose cumulative spending checkpoint p_i (1-based) checks.
+create or replace function public.budget_checkpoint_day(p_i int)
+returns int
+language sql
+immutable
+set search_path = public, pg_catalog
+as $$
+  select case p_i
+    when 1 then 7
+    when 2 then 14
+    when 3 then 21
+    else null
+  end;
+$$;
+
+create or replace function public.budget_pledge_stake_max()
+returns int
+language sql
+immutable
+set search_path = public, pg_catalog
+as $$
+  select 200;
+$$;
+
+create or replace function public.budget_pledge_last_start_day()
+returns int
+language sql
+immutable
+set search_path = public, pg_catalog
+as $$
+  select 7;
+$$;
+
+create or replace function public.savings_milestone_count()
+returns int
+language sql
+immutable
+set search_path = public, pg_catalog
+as $$
+  select 4;
+$$;
+
+create or replace function public.savings_milestone_pct(p_i int)
+returns int
+language sql
+immutable
+set search_path = public, pg_catalog
+as $$
+  select case p_i
+    when 1 then 25
+    when 2 then 50
+    when 3 then 75
+    when 4 then 100
+    else null
+  end;
+$$;
+
+create or replace function public.savings_milestone_title(p_i int)
+returns text
+language sql
+immutable
+set search_path = public, pg_catalog
+as $$
+  select case p_i
+    when 1 then 'stasher'
+    when 2 then 'nest_builder'
+    when 3 then 'vault_keeper'
+    when 4 then 'goal_getter'
+    else null
+  end;
 $$;
