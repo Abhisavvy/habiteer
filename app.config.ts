@@ -208,7 +208,7 @@ const config: ExpoConfig = {
             maxResizeHeight: "250dp",
             resizeMode: "horizontal|vertical",
             previewImage: "./assets/widget-preview-companion.png",
-            updatePeriodMillis: 1800000,
+            updatePeriodMillis: 0, // redrawn by its group's refresher (widgetGroups.ts)
           },
           {
             // Streak 2×2 — off the current P2 mock (replaced there by
@@ -225,7 +225,7 @@ const config: ExpoConfig = {
             maxResizeHeight: "250dp",
             resizeMode: "horizontal|vertical",
             previewImage: "./assets/widget-preview-streak.png",
-            updatePeriodMillis: 1800000,
+            updatePeriodMillis: 0, // redrawn by its group's refresher (widgetGroups.ts)
           },
           {
             // P2 "07 Widget suite · Combo 2×2" — the streak combo
@@ -241,7 +241,7 @@ const config: ExpoConfig = {
             maxResizeHeight: "250dp",
             resizeMode: "horizontal|vertical",
             previewImage: "./assets/widget-preview-combo.png",
-            updatePeriodMillis: 1800000,
+            updatePeriodMillis: 0, // redrawn by its group's refresher (widgetGroups.ts)
           },
           {
             // P2 "07 Widget suite · Quest 4×2" — today's due-count framed
@@ -257,7 +257,7 @@ const config: ExpoConfig = {
             maxResizeHeight: "250dp",
             resizeMode: "horizontal|vertical",
             previewImage: "./assets/widget-preview-quest.png",
-            updatePeriodMillis: 1800000,
+            updatePeriodMillis: 0, // redrawn by its group's refresher (widgetGroups.ts)
           },
           // Money and Food widgets (PLAN-widgets.md). Payments arrive on the
           // server, so these refetch on their own 30-minute update
@@ -288,7 +288,7 @@ const config: ExpoConfig = {
             maxResizeHeight: "250dp",
             resizeMode: "horizontal|vertical",
             previewImage: "./assets/widget-preview-pulse.png",
-            updatePeriodMillis: 1800000,
+            updatePeriodMillis: 0, // redrawn by its group's refresher (widgetGroups.ts)
           },
           {
             name: "BudgetWatchWidget",
@@ -302,7 +302,7 @@ const config: ExpoConfig = {
             maxResizeHeight: "250dp",
             resizeMode: "horizontal|vertical",
             previewImage: "./assets/widget-preview-budget.png",
-            updatePeriodMillis: 1800000,
+            updatePeriodMillis: 0, // redrawn by its group's refresher (widgetGroups.ts)
           },
           {
             name: "PantryWidget",
@@ -316,7 +316,7 @@ const config: ExpoConfig = {
             maxResizeHeight: "400dp",
             resizeMode: "horizontal|vertical",
             previewImage: "./assets/widget-preview-pantry.png",
-            updatePeriodMillis: 1800000,
+            updatePeriodMillis: 0, // redrawn by its group's refresher (widgetGroups.ts)
           },
         ],
       },

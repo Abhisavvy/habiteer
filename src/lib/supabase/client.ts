@@ -1,5 +1,5 @@
 import "react-native-url-polyfill/auto";
-import { Platform } from "react-native";
+import { AppState, Platform } from "react-native";
 import { createClient } from "@supabase/supabase-js";
 import * as SecureStore from "expo-secure-store";
 
@@ -44,3 +44,13 @@ export const supabase = createClient(supabaseUrl, supabaseAnonKey, {
     detectSessionInUrl: web,
   },
 });
+
+// Refresh the session token only while the app is in front, as Supabase
+// recommends for React Native (review batch 5). Without this the refresh
+// timer kept running in the background. The web build manages its own tab.
+if (!web) {
+  AppState.addEventListener("change", (state) => {
+    if (state === "active") supabase.auth.startAutoRefresh();
+    else supabase.auth.stopAutoRefresh();
+  });
+}

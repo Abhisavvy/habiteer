@@ -21,7 +21,9 @@ export function useAddPantryItems() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (items: PantryItem[]) => addPantryItems(items),
-    onSuccess: () => qc.invalidateQueries({ queryKey: PANTRY_KEY }),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: PANTRY_KEY });
+    },
   });
 }
 
@@ -57,7 +59,9 @@ export function useSaveGrocery() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (g: { name: string; quantity: number | null; unit: GroceryUnit | null }) => saveGrocery(g),
-    onSuccess: () => qc.invalidateQueries({ queryKey: PANTRY_KEY }),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: PANTRY_KEY });
+    },
   });
 }
 
@@ -81,7 +85,9 @@ export function useSortGroceryLines() {
 
 export function useForgetGrocery() {
   const qc = useQueryClient();
-  return useMutation({ mutationFn: (id: string) => forgetGrocery(id), onSuccess: () => qc.invalidateQueries({ queryKey: PANTRY_KEY }) });
+  return useMutation({ mutationFn: (id: string) => forgetGrocery(id), onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: PANTRY_KEY });
+    } });
 }
 
 export function useRecipePrefsQuery() {
@@ -92,7 +98,9 @@ export function useSaveRecipePrefs() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (prefs: StoredPrefs) => savePrefs(prefs),
-    onSuccess: () => qc.invalidateQueries({ queryKey: PREFS_KEY }),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: PREFS_KEY });
+    },
   });
 }
 
@@ -108,7 +116,9 @@ export function useAskRecipe() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: ({ ask, pick }: { ask: RecipeAsk; pick: string }) => askRecipe(ask, pick),
-    onSuccess: () => qc.invalidateQueries({ queryKey: SAVED_KEY }),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: SAVED_KEY });
+    },
   });
 }
 
@@ -116,7 +126,9 @@ export function useRateRecipe() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: ({ id, rating }: { id: string; rating: -1 | 0 | 1 }) => rateRecipe(id, rating),
-    onSuccess: () => qc.invalidateQueries({ queryKey: SAVED_KEY }),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: SAVED_KEY });
+    },
   });
 }
 
@@ -124,6 +136,8 @@ export function useMarkCooked() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: ({ id, cookedCount, today }: { id: string; cookedCount: number; today: string }) => markCooked(id, cookedCount, today),
-    onSuccess: () => qc.invalidateQueries({ queryKey: SAVED_KEY }),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: SAVED_KEY });
+    },
   });
 }

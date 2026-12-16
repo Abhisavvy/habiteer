@@ -1,14 +1,14 @@
 import { supabase } from "@/lib/supabase/client";
+import { currentUserId } from "@/lib/supabase/session";
 
 export type Profile = { id: string; displayName: string; avatarColor: string; titleId: string; cardSkin: string };
 
 export async function fetchProfile(): Promise<Profile> {
-  const { data: userData, error: userError } = await supabase.auth.getUser();
-  if (userError) throw userError;
+  const uid = await currentUserId();
   const { data, error } = await supabase
     .from("profiles")
     .select("id, display_name, avatar_color, title_id, card_skin")
-    .eq("id", userData.user!.id)
+    .eq("id", uid)
     .single();
   if (error) throw error;
   return {
@@ -33,9 +33,8 @@ export async function fetchTitleGrants(): Promise<string[]> {
 }
 
 export async function updateDisplayName(displayName: string): Promise<void> {
-  const { data: userData, error: userError } = await supabase.auth.getUser();
-  if (userError) throw userError;
-  const { error } = await supabase.from("profiles").update({ display_name: displayName }).eq("id", userData.user!.id);
+  const uid = await currentUserId();
+  const { error } = await supabase.from("profiles").update({ display_name: displayName }).eq("id", uid);
   if (error) throw error;
 }
 
@@ -43,10 +42,9 @@ export async function updateDisplayName(displayName: string): Promise<void> {
  * by the profiles RLS WITH CHECK, so this surfaces a friendly error rather
  * than "succeeding" on an unlock the caller hasn't earned. */
 export async function equipCosmetic(kind: "avatarColor" | "title" | "cardSkin", id: string): Promise<void> {
-  const { data: userData, error: userError } = await supabase.auth.getUser();
-  if (userError) throw userError;
+  const uid = await currentUserId();
   const patch =
     kind === "avatarColor" ? { avatar_color: id } : kind === "title" ? { title_id: id } : { card_skin: id };
-  const { error } = await supabase.from("profiles").update(patch).eq("id", userData.user!.id);
+  const { error } = await supabase.from("profiles").update(patch).eq("id", uid);
   if (error) throw new Error("You haven't unlocked that yet.");
 }

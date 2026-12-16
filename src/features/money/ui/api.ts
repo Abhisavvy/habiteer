@@ -2,6 +2,7 @@ import { supabase } from "@/lib/supabase/client";
 import { matchKeys } from "@/features/money/parse";
 import type { Budget, Category, Txn } from "./derived";
 import type { KnownBalance } from "./balance";
+import { currentUserId } from "@/lib/supabase/session";
 
 /** Payee grouping needs the whole inbox at once. 1000 is also Supabase's default cap on rows per request. */
 const INBOX_LIMIT = 1000;
@@ -93,11 +94,10 @@ export async function fetchBudgets(): Promise<Budget[]> {
 }
 
 export async function createCategory(name: string, kind: Category["kind"] = "expense"): Promise<Category> {
-  const { data: u, error: ue } = await supabase.auth.getUser();
-  if (ue) throw ue;
+  const uid = await currentUserId();
   const { data, error } = await supabase
     .from("categories")
-    .insert({ user_id: u.user!.id, name: name.trim(), kind })
+    .insert({ user_id: uid, name: name.trim(), kind })
     .select("id, name, color, kind")
     .single();
   if (error) throw error;
@@ -258,10 +258,9 @@ export async function fetchKnownBalances(): Promise<KnownBalance[]> {
 
 /** Saves what the bank app shows right now, with what Habiteer expected, so the difference shows. */
 export async function saveKnownBalance(b: { last4: string; balancePaise: number; expectedPaise: number | null }): Promise<void> {
-  const { data: u, error: ue } = await supabase.auth.getUser();
-  if (ue) throw ue;
+  const uid = await currentUserId();
   const { error } = await supabase.from("account_balances").insert({
-    user_id: u.user!.id,
+    user_id: uid,
     last4: b.last4,
     balance_paise: b.balancePaise,
     as_of: new Date().toISOString(),

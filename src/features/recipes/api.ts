@@ -3,6 +3,7 @@ import { normalizeItem, type PantryItem } from "./pantry";
 import { addAmounts, type Grocery, type GroceryUnit } from "./groceries";
 import { productKey } from "./zepto";
 import type { Recipe, RecipeAsk, RecipeOption, RecipePrefs } from "./types";
+import { currentUserId } from "@/lib/supabase/session";
 
 export type StoredPantryItem = Grocery;
 export type StoredPrefs = RecipePrefs & { cookTrackableId: string | null };
@@ -16,9 +17,7 @@ export type SavedRecipe = {
 };
 
 async function userId(): Promise<string> {
-  const { data, error } = await supabase.auth.getUser();
-  if (error) throw error;
-  return data.user!.id;
+  return currentUserId();
 }
 
 /** Every grocery the caller has logged, in stock or not, by name (RLS-scoped to own rows). */

@@ -1,6 +1,7 @@
 import { supabase } from "@/lib/supabase/client";
 import { insertGroupSchema, type GroupFormValues } from "./schemas";
 import type { ActivityRow } from "./streak";
+import { currentUserId } from "@/lib/supabase/session";
 
 export type Group = {
   id: string;
@@ -71,13 +72,12 @@ export async function fetchGroupDetail(id: string): Promise<GroupDetail> {
 /** Retries on an invite_code collision (23505) — negligible odds at 33^6, no dedicated SQL generator needed. */
 export async function createGroup(values: GroupFormValues): Promise<Group> {
   const parsed = insertGroupSchema.parse(values);
-  const { data: userData, error: userError } = await supabase.auth.getUser();
-  if (userError) throw userError;
+  const uid = await currentUserId();
 
   for (let attempt = 0; attempt < 5; attempt++) {
     const { data, error } = await supabase
       .from("groups")
-      .insert({ name: parsed.name, invite_code: randomInviteCode(), created_by: userData.user!.id })
+      .insert({ name: parsed.name, invite_code: randomInviteCode(), created_by: uid })
       .select()
       .single();
     if (!error) return mapRow(data);

@@ -12,7 +12,9 @@ export function useCreateTrackable() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (values: TrackableFormValues) => createTrackable(values),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: TRACKABLES_KEY }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: TRACKABLES_KEY });
+    },
   });
 }
 
@@ -20,7 +22,9 @@ export function useUpdateTrackable() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: ({ id, values }: { id: string; values: TrackableUpdateValues }) => updateTrackable(id, values),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: TRACKABLES_KEY }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: TRACKABLES_KEY });
+    },
   });
 }
 
@@ -28,6 +32,8 @@ export function useArchiveTrackable() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (id: string) => archiveTrackable(id),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: TRACKABLES_KEY }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: TRACKABLES_KEY });
+    },
   });
 }

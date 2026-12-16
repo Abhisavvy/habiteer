@@ -1,10 +1,8 @@
 import { z } from "zod";
-import { createInsertSchema } from "drizzle-zod";
-import { groups } from "@/lib/db/schema";
 
-/** Validates the create-group form (`inviteCode`/`createdBy` are derived in api.ts, not user input). */
-export const insertGroupSchema = createInsertSchema(groups, {
-  name: (schema: z.ZodString) => schema.trim().min(1).max(40),
-}).pick({ name: true });
+/** Validates the create-group form (`inviteCode`/`createdBy` are derived in api.ts, not user input). Hand-written, to keep Drizzle out of the app bundle. */
+export const insertGroupSchema = z.object({
+  name: z.string().trim().min(1).max(40),
+});
 
 export type GroupFormValues = z.infer<typeof insertGroupSchema>;

@@ -23,7 +23,9 @@ export function useCreateReward() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (values: RewardFormValues) => createReward(values),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: REWARDS_KEY }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: REWARDS_KEY });
+    },
   });
 }
 
@@ -31,7 +33,9 @@ export function useUpdateReward() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: ({ id, values }: { id: string; values: RewardUpdateValues }) => updateReward(id, values),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: REWARDS_KEY }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: REWARDS_KEY });
+    },
   });
 }
 
@@ -39,7 +43,9 @@ export function useDeleteReward() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (id: string) => deleteReward(id),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: REWARDS_KEY }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: REWARDS_KEY });
+    },
   });
 }
 
@@ -62,7 +68,9 @@ export function useCreateSharedReward(groupId: string) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (values: RewardFormValues) => createSharedReward(groupId, values),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: sharedRewardsKey(groupId) }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: sharedRewardsKey(groupId) });
+    },
   });
 }
 
