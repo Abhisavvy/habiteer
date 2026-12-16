@@ -5,7 +5,7 @@ import { BackButton } from "@/components/BackButton";
 import { moneyToday } from "@/features/money/ui/balance";
 import { formatRupees } from "@/features/money/ui/derived";
 import { formatDay } from "@/features/money/ui/describe";
-import { classify, filterPayments, monthBounds } from "@/features/money/ui/insights";
+import { categoryChips, classify, filterPayments, monthBounds } from "@/features/money/ui/insights";
 import { useCategoriesQuery, useRangeQuery } from "@/features/money/ui/useMoney";
 import { MonthSwitcher } from "@/features/money/ui/components/MonthSwitcher";
 import { PaymentRow } from "@/features/money/ui/components/PaymentRow";
@@ -51,10 +51,12 @@ export default function AllPayments() {
     }
     return { spent, received };
   }, [shown, cats]);
-  const usedCats = useMemo(() => {
-    const used = new Set(rows.map((t) => t.categoryId));
-    return cats.filter((c) => used.has(c.id));
-  }, [rows, cats]);
+  // Category chips start collapsed: the most-used few, then "+N more".
+  const [allCats, setAllCats] = useState(false);
+  const catChips = useMemo(
+    () => categoryChips(rows, cats, { expanded: allCats, selectedId: categoryId || undefined }),
+    [rows, cats, allCats, categoryId],
+  );
   const loading = rowsQ.isLoading || catsQ.isLoading;
   const failed = !!(rowsQ.error || catsQ.error);
   type Row = (typeof shown)[number];
@@ -104,7 +106,9 @@ export default function AllPayments() {
               {day ? chip(true, `${formatDay(day, todayStr)} ✕`, () => setDay("")) : null}
               {chip(!categoryId, "All", () => setCategoryId(""))}
               {chip(categoryId === "unsorted", "Unsorted", () => setCategoryId(categoryId === "unsorted" ? "" : "unsorted"))}
-              {usedCats.map((c) => chip(categoryId === c.id, c.name, () => setCategoryId(categoryId === c.id ? "" : c.id)))}
+              {catChips.shown.map((c) => chip(categoryId === c.id, c.name, () => setCategoryId(categoryId === c.id ? "" : c.id)))}
+              {catChips.hidden > 0 ? chip(false, `+${catChips.hidden} more`, () => setAllCats(true)) : null}
+              {allCats && catChips.collapsible ? chip(false, "Show less", () => setAllCats(false)) : null}
             </View>
             <View style={m.chipRow}>
               {chip(instrument === "card", "Card", () => setInstrument(instrument === "card" ? "" : "card"))}

@@ -3738,3 +3738,17 @@ The items batches 1 to 6 left open. Owner's calls: a local Supabase for the DB s
 
 ### Still open
 - Font weights. Measure what loads before trimming.
+
+## Collapsible category chips on Payments (16 Dec, late night)
+
+A busy month showed about 20 category chips on All payments. They wrapped into six rows and pushed the list off the screen.
+
+- **Collapsed by default.** The screen shows All, Unsorted and the 5 categories with the most payments this month, then a "+N more" chip. "Show less" folds them back.
+- **Most payments first.** The order is the same open or closed, so the top chips stay put when the list opens. Ties keep the categories' own order.
+- **The selected category always shows,** even when it isn't in the top 5.
+- **No "+1 more" chip.** With 6 categories, all 6 show, since the extra chip takes the same room.
+- Logic: `categoryChips` and `CATEGORY_CHIP_LIMIT` in `insights.ts`. 5 unit tests, red first.
+
+### Later
+- **Status bar overlap.** On scrolling screens, the header scrolls away and rows slide under the clock. All payments did this before the FlatList change too. Other screens built the same way probably do the same.
+- **Lock the app to portrait.** The app has no orientation set, so it turns with the phone. In landscape, the payments header fills the screen. One line in `app.config.ts`, then a new build.
