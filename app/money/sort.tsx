@@ -18,6 +18,7 @@ import { SortCard } from "@/features/money/ui/components/SortCard";
 import { useMarkInboxClear } from "@/features/quests/useQuests";
 import { SCREEN_TITLE } from "@/constants/typography";
 import { PaperBackground } from "@/components/PaperBackground";
+import { goBack } from "@/features/navigation/goBack";
 
 type Toast = { key: number; label: string; ids: string[]; ruleKeys: string[] };
 
@@ -94,7 +95,7 @@ export default function SortPayments() {
       <PaperBackground id="sort-bg" />
       <ScrollView contentContainerStyle={styles.scroll}>
         <View style={styles.headerRow}>
-          <BackButton />
+          <BackButton fallback="/money" />
           <Text style={styles.title}>Sort payments</Text>
         </View>
 
@@ -124,7 +125,7 @@ export default function SortPayments() {
                   : "New payments land here as your bank alerts arrive."}
               </Text>
             </HardShadow>
-            <HardShadow style={styles.backBtn} onPress={() => router.back()} aria-label="Back to Money">
+            <HardShadow style={styles.backBtn} onPress={() => goBack("/money", router)} aria-label="Back to Money">
               <Text style={styles.backText}>See where the money went ›</Text>
             </HardShadow>
           </>

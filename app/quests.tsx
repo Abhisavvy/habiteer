@@ -1,7 +1,5 @@
 import { useState } from "react";
 import { View, Text, StyleSheet, ScrollView, ActivityIndicator, Alert } from "react-native";
-import { router } from "expo-router";
-import { ArrowLeft } from "lucide-react-native";
 import { HardShadow } from "@/components/HardShadow";
 import { Confetti } from "@/components/Confetti";
 import { theme } from "@/constants/theme";
@@ -14,6 +12,7 @@ import { today } from "@/features/trackables/today";
 import { weekStart, daysBetween } from "@/features/gamification/dates";
 import { SCREEN_TITLE } from "@/constants/typography";
 import { PaperBackground } from "@/components/PaperBackground";
+import { BackButton } from "@/components/BackButton";
 
 const CLAIM_CONFETTI_MS = 900;
 
@@ -44,9 +43,7 @@ export default function Quests() {
       <PaperBackground id="quests-bg" />
       <ScrollView contentContainerStyle={styles.scroll}>
         <View style={styles.headerRow}>
-          <HardShadow style={styles.backBtn} onPress={() => router.back()} aria-label="Back">
-            <ArrowLeft size={18} strokeWidth={2.5} color={theme.color.ink} />
-          </HardShadow>
+          <BackButton />
           <Text style={styles.title}>Weekly Quests</Text>
         </View>
         <Text style={styles.subtitle}>Finish these before the week resets to bank the coins.</Text>
@@ -116,21 +113,6 @@ const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: theme.color.paper },
   scroll: { paddingHorizontal: 16, paddingTop: 54, paddingBottom: 40, gap: 14 },
   headerRow: { flexDirection: "row", alignItems: "center", gap: 12 },
-  backBtn: {
-    width: 36,
-    height: 36,
-    borderWidth: theme.border,
-    borderColor: theme.color.ink,
-    backgroundColor: "#fff",
-    borderRadius: 10,
-    alignItems: "center",
-    justifyContent: "center",
-    shadowColor: theme.color.ink,
-    shadowOffset: { width: 2, height: 2 },
-    shadowOpacity: 1,
-    shadowRadius: 0,
-    elevation: 2,
-  },
   title: SCREEN_TITLE,
   subtitle: { fontSize: 13, color: "rgba(26,21,35,0.6)", fontFamily: fonts.display600, marginTop: -4 },
   card: {

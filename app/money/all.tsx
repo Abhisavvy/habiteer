@@ -58,7 +58,7 @@ export default function AllPayments() {
       <PaperBackground id="payments-bg" />
       <ScrollView contentContainerStyle={m.scroll} keyboardShouldPersistTaps="handled">
         <View style={m.headerRow}>
-          <BackButton />
+          <BackButton fallback="/money" />
           <Text style={m.title}>Payments</Text>
           <MonthSwitcher month={month} latest={thisMonth} onChange={changeMonth} />
         </View>

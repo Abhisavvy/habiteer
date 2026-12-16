@@ -121,7 +121,7 @@ export default function Leaderboard() {
     <View style={styles.root}>
       <Halftone color={theme.color.ink} opacity={0.1} id="board-bg" />
       <View style={[styles.header, { flexDirection: "row", alignItems: "center", gap: 12 }]}>
-        <BackButton />
+        <BackButton fallback="/profile" />
         <Text style={styles.title}>LEAGUE</Text>
       </View>
 

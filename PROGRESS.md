@@ -3561,3 +3561,13 @@ The owner connected his phone (Android, HyperOS) and asked for the widgets to be
 ### Open
 - Widget taps were not tested by automation. The launcher's edge pages lead into the phone's feed, so the owner taps them by hand.
 - League turned off for now (owner, 16 Dec): its Profile link is gone, and its screen and data stay. The test accounts it showed no longer matter.
+
+## Back that always works (16 Dec, night)
+
+The owner reported that Back did nothing in some places.
+
+- **Cause.** A screen opened directly (a widget, a reminder, a web link) has nothing under it, so `router.back()` had nowhere to go.
+- **Fix.** `goBack(fallback, nav)` goes back when it can, and otherwise replaces to a parent: `/money` for payment screens, `/goals` for budget and saving, `/profile` for its sub-screens, `/groups` for a group. Every Back button and every after-save return uses it. Tested.
+- Quests, Stats, Cosmetics and a group's page now use the shared `BackButton`.
+- Verified on the phone and on the web: Back on a directly opened `/money/balance` lands on Money.
+

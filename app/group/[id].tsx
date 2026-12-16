@@ -1,7 +1,6 @@
 import { useState } from "react";
 import { View, Text, StyleSheet, ScrollView, ActivityIndicator, Alert, Share } from "react-native";
-import { useLocalSearchParams, router } from "expo-router";
-import { ArrowLeft } from "lucide-react-native";
+import { useLocalSearchParams } from "expo-router";
 import { HardShadow } from "@/components/HardShadow";
 import { Halftone } from "@/components/Halftone";
 import { theme } from "@/constants/theme";
@@ -17,6 +16,7 @@ import { useSharedRewardsQuery, useCreateSharedReward, useContributeToReward } f
 import { SharedRewardCard } from "@/features/rewards/components/SharedRewardCard";
 import { RewardPanel } from "@/features/rewards/components/RewardPanel";
 import { SCREEN_TITLE } from "@/constants/typography";
+import { BackButton } from "@/components/BackButton";
 
 // PLAN.md §9 — mirrors the "create groups at level 3" WITH CHECK in rls.sql,
 // which also gates shared-reward creation. The server is authoritative.
@@ -46,9 +46,7 @@ export default function GroupDetail() {
     <View style={styles.root}>
       <Halftone color={theme.color.ink} opacity={0.1} id="groupdetail-bg" />
       <View style={styles.header}>
-        <HardShadow style={styles.backBtn} onPress={() => router.back()} aria-label="Back">
-          <ArrowLeft size={18} strokeWidth={2.5} color={theme.color.ink} />
-        </HardShadow>
+        <BackButton fallback="/groups" />
         <Text style={styles.title} numberOfLines={1}>
           {group?.name ?? "Group"}
         </Text>
@@ -171,21 +169,6 @@ const INK = theme.color.ink;
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: theme.color.paper },
   header: { flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: 16, paddingTop: 54, paddingBottom: 12 },
-  backBtn: {
-    width: 36,
-    height: 36,
-    borderRadius: 10,
-    borderWidth: theme.borders.standard,
-    borderColor: INK,
-    alignItems: "center",
-    justifyContent: "center",
-    backgroundColor: theme.color.surface,
-    shadowColor: INK,
-    shadowOffset: { width: 2, height: 2 },
-    shadowOpacity: 1,
-    shadowRadius: 0,
-    elevation: 2,
-  },
   title: { flex: 1, ...SCREEN_TITLE },
   scroll: { paddingHorizontal: 14, paddingBottom: 40, gap: 14 },
   error: { textAlign: "center", marginTop: 40, color: INK, opacity: 0.7 },

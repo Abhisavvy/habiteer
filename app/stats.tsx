@@ -1,7 +1,5 @@
 import { useCallback, useState } from "react";
 import { View, Text, StyleSheet, ScrollView, ActivityIndicator, Alert, RefreshControl } from "react-native";
-import { router } from "expo-router";
-import { ArrowLeft } from "lucide-react-native";
 import { HardShadow } from "@/components/HardShadow";
 import { Halftone } from "@/components/Halftone";
 import { theme } from "@/constants/theme";
@@ -25,6 +23,7 @@ import { AbandonPledgeModal } from "@/features/goals/components/AbandonPledgeMod
 import type { Trackable } from "@/features/trackables/api";
 import type { Goal } from "@/features/goals/api";
 import { SCREEN_TITLE } from "@/constants/typography";
+import { BackButton } from "@/components/BackButton";
 
 export default function Stats() {
   const { data: trackables, isLoading: loadingTrackables, refetch: refetchTrackables } = useTrackablesQuery();
@@ -90,9 +89,7 @@ export default function Stats() {
         }
       >
         <View style={styles.headerRow}>
-          <HardShadow style={styles.backBtn} onPress={() => router.back()} aria-label="Back">
-            <ArrowLeft size={18} strokeWidth={2.5} color={theme.color.ink} />
-          </HardShadow>
+          <BackButton fallback="/profile" />
           <Text style={styles.title}>STATS</Text>
         </View>
 
@@ -257,21 +254,6 @@ const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: theme.color.paper },
   scroll: { paddingHorizontal: 16, paddingTop: 50, paddingBottom: 40, gap: 14 },
   headerRow: { flexDirection: "row", alignItems: "center", gap: 12 },
-  backBtn: {
-    width: 36,
-    height: 36,
-    borderWidth: theme.borders.standard,
-    borderColor: INK,
-    backgroundColor: theme.color.surface,
-    borderRadius: 10,
-    alignItems: "center",
-    justifyContent: "center",
-    shadowColor: INK,
-    shadowOffset: { width: 2, height: 2 },
-    shadowOpacity: 1,
-    shadowRadius: 0,
-    elevation: 2,
-  },
   title: SCREEN_TITLE,
 
   recordsRow: { flexDirection: "row", gap: 9 },

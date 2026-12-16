@@ -14,6 +14,7 @@ import {
   useAddContribution, useArchiveSavingsGoal, useContributionsQuery, useDeleteContribution, useSaveSavingsGoal, useSavingsGoalsQuery,
 } from "@/features/money/goals/useMoneyGoals";
 import { PaperBackground } from "@/components/PaperBackground";
+import { goBack } from "@/features/navigation/goBack";
 
 /** Last day of the month `n` months from today: "in 6 months" means by the end of that month. */
 const monthsAhead = (todayStr: string, n: number) => monthBounds(shiftMonth(todayStr.slice(0, 7), n)).end;
@@ -65,7 +66,7 @@ export default function SavingsEditor() {
     paise !== null &&
     save.mutate(
       { id: editing ? id : undefined, g: { name, targetPaise: paise, startsOn: existing?.startsOn ?? todayStr, targetOn, categoryIds } },
-      { onSuccess: () => router.back(), onError: fail("save the goal") },
+      { onSuccess: () => goBack("/goals", router), onError: fail("save the goal") },
     );
   const toggleCat = (cid: string) => setCategoryIds((ids) => (ids.includes(cid) ? ids.filter((x) => x !== cid) : [...ids, cid]));
   const onNewCat = () =>
@@ -80,7 +81,7 @@ export default function SavingsEditor() {
   const onArchive = () =>
     Alert.alert(`Close "${existing?.name}"?`, "It leaves your goals. Titles it earned stay.", [
       { text: "Keep it", style: "cancel" },
-      { text: "Close it", style: "destructive", onPress: () => archive.mutate(id!, { onSuccess: () => router.back(), onError: fail("close it") }) },
+      { text: "Close it", style: "destructive", onPress: () => archive.mutate(id!, { onSuccess: () => goBack("/goals", router), onError: fail("close it") }) },
     ]);
 
   return (
@@ -88,7 +89,7 @@ export default function SavingsEditor() {
       <PaperBackground id="saving-bg" />
       <ScrollView contentContainerStyle={m.scroll} keyboardShouldPersistTaps="handled">
         <View style={m.headerRow}>
-          <BackButton />
+          <BackButton fallback="/goals" />
           <Text style={m.title}>{editing ? "Savings goal" : "New savings goal"}</Text>
         </View>
 

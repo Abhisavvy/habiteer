@@ -17,6 +17,7 @@ import {
 import { statusText } from "@/features/money/ui/components/PaymentRow";
 import { m } from "@/features/money/ui/components/styles";
 import { PaperBackground } from "@/components/PaperBackground";
+import { goBack } from "@/features/navigation/goBack";
 
 type Toast = { key: number; label: string; undo: () => void };
 type Prev = Pick<InboxTxn, "status" | "categoryId">;
@@ -54,7 +55,7 @@ export default function PaymentDetail() {
     return (
       <View style={m.root}>
         <View style={[m.scroll, { flex: 0 }]}>
-          <BackButton />
+          <BackButton fallback="/money" />
           <Text style={m.error}>This payment is gone, or couldn't be loaded.</Text>
         </View>
       </View>
@@ -135,7 +136,7 @@ export default function PaymentDetail() {
   const onDelete = () =>
     Alert.alert("Delete this cash payment?", "It can't be undone.", [
       { text: "Keep it", style: "cancel" },
-      { text: "Delete", style: "destructive", onPress: () => deleteM.mutate(t.id, { onSuccess: () => router.back(), onError: fail }) },
+      { text: "Delete", style: "destructive", onPress: () => deleteM.mutate(t.id, { onSuccess: () => goBack("/money", router), onError: fail }) },
     ]);
 
   const noteChanged = note.trim() !== (t.note ?? "");
@@ -146,7 +147,7 @@ export default function PaymentDetail() {
       <PaperBackground id="payment-bg" />
       <ScrollView contentContainerStyle={m.scroll} keyboardShouldPersistTaps="handled">
         <View style={m.headerRow}>
-          <BackButton />
+          <BackButton fallback="/money" />
           <Text style={m.title}>Payment</Text>
         </View>
 

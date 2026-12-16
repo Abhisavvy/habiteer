@@ -60,7 +60,7 @@ export default function SpendScreen() {
       <PaperBackground id="spend-bg" />
       <ScrollView contentContainerStyle={m.scroll}>
         <View style={m.headerRow}>
-          <BackButton />
+          <BackButton fallback="/money" />
           <Text style={m.title}>Spending</Text>
           <MonthSwitcher month={month} latest={thisMonth} onChange={setMonth} />
         </View>

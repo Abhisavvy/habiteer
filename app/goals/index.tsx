@@ -69,7 +69,7 @@ export default function Goals() {
       <PaperBackground id="goals-bg" />
       <ScrollView contentContainerStyle={m.scroll}>
         <View style={m.headerRow}>
-          <BackButton />
+          <BackButton fallback="/money" />
           <Text style={m.title}>Goals</Text>
           <CoinBadge value={coinsQ.data ?? 0} />
         </View>

@@ -50,7 +50,7 @@ export default function BalanceScreen() {
       <PaperBackground id="balance-bg" />
       <ScrollView contentContainerStyle={m.scroll} keyboardShouldPersistTaps="handled">
         <View style={m.headerRow}>
-          <BackButton />
+          <BackButton fallback="/money" />
           <Text style={m.title}>Bank balance</Text>
         </View>
 

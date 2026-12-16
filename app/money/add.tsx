@@ -10,6 +10,7 @@ import { addDays, formatDay, parseRupeesInput, validDay } from "@/features/money
 import { useAddManual, useCategoriesQuery, useTransactionQuery, useUpdateManual } from "@/features/money/ui/useMoney";
 import { m } from "@/features/money/ui/components/styles";
 import { PaperBackground } from "@/components/PaperBackground";
+import { goBack } from "@/features/navigation/goBack";
 
 /**
  * Add a cash payment, or edit one (`?id=`). Bank payments never come here:
@@ -58,7 +59,7 @@ export default function AddCashPayment() {
   const save = () => {
     if (!ready || paise === null) return;
     const input = { direction, amountPaise: paise, occurredOn: day, payee: payee.trim(), categoryId, note };
-    const done = { onSuccess: () => router.back(), onError: (e: Error) => Alert.alert("Couldn't save that", e.message) };
+    const done = { onSuccess: () => goBack("/money", router), onError: (e: Error) => Alert.alert("Couldn't save that", e.message) };
     if (editing) updateM.mutate({ id, m: input }, done);
     else addM.mutate(input, done);
   };
@@ -76,7 +77,7 @@ export default function AddCashPayment() {
       <PaperBackground id="addpay-bg" />
       <ScrollView contentContainerStyle={m.scroll} keyboardShouldPersistTaps="handled">
         <View style={m.headerRow}>
-          <BackButton />
+          <BackButton fallback="/money" />
           <Text style={m.title}>{editing ? "Edit cash payment" : "Add cash payment"}</Text>
         </View>
 

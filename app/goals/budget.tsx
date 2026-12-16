@@ -12,6 +12,7 @@ import { m } from "@/features/money/ui/components/styles";
 import { useBudgetStatusQuery, useDeleteBudget, useSaveBudget } from "@/features/money/goals/useMoneyGoals";
 import { budgetLabel } from "@/features/money/goals/derived";
 import { PaperBackground } from "@/components/PaperBackground";
+import { goBack } from "@/features/navigation/goBack";
 
 /** Add or edit a monthly budget (`?id=`): one spending category, every card payment, or a cap on all spending. */
 export default function BudgetEditor() {
@@ -48,7 +49,7 @@ export default function BudgetEditor() {
     paise !== null &&
     save.mutate(
       { id: editing ? id : undefined, b: { name, categoryId, instrument, amountPaise: paise } },
-      { onSuccess: () => router.back(), onError: (e: Error) => Alert.alert("Couldn't save the budget", e.message) },
+      { onSuccess: () => goBack("/goals", router), onError: (e: Error) => Alert.alert("Couldn't save the budget", e.message) },
     );
   const onDelete = () =>
     Alert.alert(`Delete the ${name} budget?`, "Past pledges on it keep their record.", [
@@ -56,7 +57,7 @@ export default function BudgetEditor() {
       {
         text: "Delete",
         style: "destructive",
-        onPress: () => remove.mutate(id!, { onSuccess: () => router.back(), onError: (e: Error) => Alert.alert("Couldn't delete it", e.message) }),
+        onPress: () => remove.mutate(id!, { onSuccess: () => goBack("/goals", router), onError: (e: Error) => Alert.alert("Couldn't delete it", e.message) }),
       },
     ]);
 
@@ -65,7 +66,7 @@ export default function BudgetEditor() {
       <PaperBackground id="budget-bg" />
       <ScrollView contentContainerStyle={m.scroll} keyboardShouldPersistTaps="handled">
         <View style={m.headerRow}>
-          <BackButton />
+          <BackButton fallback="/goals" />
           <Text style={m.title}>{editing ? "Edit budget" : "Add budget"}</Text>
         </View>
 

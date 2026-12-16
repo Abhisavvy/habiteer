@@ -64,7 +64,7 @@ export default function EarnScreen() {
       <PaperBackground id="earn-bg" />
       <ScrollView contentContainerStyle={m.scroll}>
         <View style={m.headerRow}>
-          <BackButton />
+          <BackButton fallback="/money" />
           <Text style={m.title}>Money in</Text>
           <MonthSwitcher month={month} latest={thisMonth} onChange={setMonth} />
         </View>
