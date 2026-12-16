@@ -3321,3 +3321,15 @@ Plan: `PLAN-goals.md` (GO 2026-12-16, all four steps). "Sort the loot" pays 20; 
 ### Open
 - Category budgets count only sorted payments, so they read ₹0 until the backlog is sorted.
 - Budget pledges run on trust, because re-sorting can game them. They are capped at 200 coins, one a month, with the bonus funded only by the stake.
+
+### Statement check, first run (16 Dec)
+- NetBanking's plain-text statement is now readable too (`parseHdfcText`): fixed-width columns, wrapped narrations and page breaks. The script checks the parse against the statement's own totals before it reports anything, and refuses to `--apply` on a mismatch.
+- Savings statement, 1 Sep to 30 Nov 2026: 265 lines (230 debits, 35 credits). The parse matches the totals exactly, with no break in the running balance.
+- Inside the alert window (16 Sep on), 207 of 217 lines match a stored payment by UPI reference. Every stored account payment is on the statement.
+- The 10 missed lines are 3 salary credits, interest, the debit card fee, a small account check, a reversal, and 3 UPI debits whose alerts never arrived. The owner approved storing them; they are in the inbox as source = statement.
+- UPI IDs in narrations can hold a hyphen ("…-2@axl"), so the payee reader takes the name as one part and the ID up to the "@". Account numbers in other narrations are cut to their last four digits.
+
+### Recipes live (16 Dec)
+- `GEMINI_API_KEY` set by the owner in the dashboard; `RECIPE_MODEL=gemini-3.6-flash`; the recipe function is deployed.
+- The first live call failed: the API rejects `responseFormat.text.mimeType = "application/json"` and names the field `response_format` in its error, so the fallback never fired. The fallback now matches either spelling and sends `responseMimeType` + `responseSchema`. Model errors are now logged as "recipe model: …" (never the key).
+- Live check with the test account: no sign-in gets 401; three options in about 10 s; the full recipe saved.

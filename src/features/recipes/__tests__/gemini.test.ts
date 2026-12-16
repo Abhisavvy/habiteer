@@ -44,6 +44,15 @@ describe("geminiModel", () => {
     expect(second.generationConfig).toEqual({ responseMimeType: "application/json", responseSchema: PROMPT.schema });
   });
 
+  it("also falls back when the API names the field in snake case (seen live, Dec 2026)", async () => {
+    const { fn, calls } = fakeFetch([
+      { status: 400, body: { error: { code: 400, message: "Invalid value at 'generation_config.response_format.text.mime_type'" } } },
+      { status: 200, body: answer({ a: "z" }) },
+    ]);
+    expect(await geminiModel(fn, "K", "m").generate(PROMPT)).toEqual({ a: "z" });
+    expect(JSON.parse(calls[1].init.body as string).generationConfig.responseMimeType).toBe("application/json");
+  });
+
   it("reports a free-tier limit as busy", async () => {
     const { fn } = fakeFetch([{ status: 429, body: { error: { message: "quota" } } }]);
     await expect(geminiModel(fn, "K", "m").generate(PROMPT)).rejects.toBeInstanceOf(ModelBusyError);

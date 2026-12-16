@@ -1,8 +1,9 @@
 /**
- * Reads HDFC savings-account statements from NetBanking: the "Delimited"
- * text download, and the Excel download once saved as .xlsx. Only the
- * transaction table is read; the account details and summary around it are
- * skipped. Zero dependencies.
+ * Reads HDFC savings-account statements from NetBanking: the plain-text
+ * report, the "Delimited" download, and the Excel download once saved as
+ * .xlsx. Only the transaction table is read; the account details and summary
+ * around it are skipped (the summary is read separately, to check the
+ * parse). Zero dependencies.
  */
 import { collapseWhitespace } from "../parse/normalize";
 
@@ -107,7 +108,80 @@ export function parseHdfcRows(rows: unknown[][]): StatementLine[] {
   return linesFrom(rows.slice(headerAt + 1), cols);
 }
 
-const UPI_NARRATION = /^UPI-/i;
+/** A run of dashes per column in the plain-text report's header: where each column starts and ends. */
+const COLUMN_RULE = /^-{8}\s+-{20,}/;
+const ROW_START = /^\d{2}\/\d{2}\/\d{2}\s/;
+
+/**
+ * Parses NetBanking's plain-text statement: fixed-width columns, a narration
+ * wrapped in 40-character slices (cut mid-word, so slices are joined with no
+ * space), and page headers repeated in the middle of a row. Column positions
+ * come from the dashed rule under the header. An amount's column is decided
+ * by where the number ends, because amounts are right-aligned.
+ */
+export function parseHdfcText(text: string): StatementLine[] {
+  const raw = text.split(/\r?\n/);
+  const rule = raw.find((l) => COLUMN_RULE.test(l));
+  if (!rule) return [];
+  const cols = [...rule.matchAll(/-+/g)].map((m) => ({ start: m.index!, end: m.index! + m[0].length }));
+  if (cols.length < 7) return [];
+  const [, narr, ref, , wd, dep] = cols;
+
+  type Row = { date: string; narration: string; ref: string; debit: string; credit: string; balance: string };
+  const rows: Row[] = [];
+  for (const line of raw) {
+    if (line.startsWith("********")) break; // end of the table; the summary follows
+    if (ROW_START.test(line)) {
+      const row: Row = {
+        date: line.slice(0, 8),
+        narration: line.slice(narr.start, narr.end).padEnd(narr.end - narr.start),
+        ref: line.slice(ref.start, ref.end).trim(),
+        debit: "",
+        credit: "",
+        balance: "",
+      };
+      for (const m of line.slice(ref.end).matchAll(/[\d,]+\.\d{2}/g)) {
+        const end = ref.end + m.index! + m[0].length;
+        if (end <= wd.end + 1) row.debit = m[0];
+        else if (end <= dep.end + 1) row.credit = m[0];
+        else row.balance = m[0];
+      }
+      rows.push(row);
+    } else if (rows.length && /^ {10}\S/.test(line) && line.slice(narr.end).trim() === "") {
+      rows[rows.length - 1].narration += line.slice(narr.start, narr.end).padEnd(narr.end - narr.start);
+    }
+  }
+  return linesFrom(
+    rows.map((r) => [r.date, r.narration.trimEnd(), r.ref, r.debit, r.credit, r.balance]),
+    { date: 0, narration: 1, ref: 2, debit: 3, credit: 4, balance: 5 },
+  );
+}
+
+/**
+ * The totals printed at the end of the plain-text statement, to check a parse
+ * against: debit and credit sums (paise) and counts. Null when there is none.
+ */
+export function statementSummary(text: string): { debitPaise: number; creditPaise: number; debitCount: number; creditCount: number } | null {
+  const raw = text.split(/\r?\n/);
+  const after = (re: RegExp) => {
+    const i = raw.findIndex((l) => re.test(l));
+    return i < 0 ? null : raw.slice(i + 1).find((l) => l.trim() !== "") ?? null;
+  };
+  const totals = after(/Opening Balance.*Debits.*Credits/);
+  const counts = after(/Dr Count.*Cr Count/);
+  if (!totals || !counts) return null;
+  const money = totals.trim().split(/\s+/).map(toPaise);
+  const n = counts.trim().split(/\s+/).map(Number);
+  if (money.length < 4 || money.some((x) => x === null) || n.length < 2) return null;
+  return { debitPaise: money[1]!, creditPaise: money[2]!, debitCount: n[0], creditCount: n[1] };
+}
+
+/** Any NetBanking text download: the plain-text report or the Delimited file. */
+export function parseStatement(text: string): StatementLine[] {
+  return text.split(/\r?\n/).some((l) => COLUMN_RULE.test(l)) ? parseHdfcText(text) : parseHdfcDelimited(text);
+}
+
+const UPI_NARRATION = /^(?:REV-)?UPI-/i;
 
 /**
  * The 12-digit UPI reference of a UPI line: from the narration
@@ -132,10 +206,14 @@ const MAX_PAYEE_CHARS = 60;
  */
 export function statementPayee(narration: string): string {
   const n = collapseWhitespace(narration);
-  if (UPI_NARRATION.test(n)) {
+  if (/^UPI-/i.test(n)) {
+    // "UPI-<name>-<upi id>-<ifsc>-<ref>-<note>". UPI IDs often hold a hyphen
+    // ("9800000000-2@axl"); names don't, so the name is one part and the ID
+    // runs from there to the part with the "@".
     const parts = n.split("-");
-    const idAt = parts.findIndex((p, i) => i > 0 && p.includes("@"));
-    if (idAt > 1) return `${parts[idAt].toLowerCase()} (${parts.slice(1, idAt).join("-")})`;
+    const idAt = parts.findIndex((p, i) => i > 1 && p.includes("@"));
+    if (idAt > 1) return `${parts.slice(2, idAt + 1).join("-").toLowerCase()} (${parts[1].trim()})`;
   }
-  return n.slice(0, MAX_PAYEE_CHARS).trim();
+  // Other lines can carry account numbers: keep only their last four digits.
+  return n.replace(/\d{9,}/g, (d) => `*${d.slice(-4)}`).slice(0, MAX_PAYEE_CHARS).trim();
 }
