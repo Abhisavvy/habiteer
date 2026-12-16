@@ -434,12 +434,13 @@ create policy "own categories" on categories for all
   using (user_id = auth.uid())
   with check (user_id = auth.uid() and group_id is null);
 
+-- category_id null = a cap on all spending (PLAN-goals.md §2).
 create policy "own budgets" on budgets for all
   using (user_id = auth.uid())
   with check (
     user_id = auth.uid()
     and group_id is null
-    and category_id in (select c.id from categories c where c.user_id = auth.uid())
+    and (category_id is null or category_id in (select c.id from categories c where c.user_id = auth.uid()))
   );
 
 create policy "own transactions"      on transactions      for select using (user_id = auth.uid());
@@ -505,6 +506,52 @@ alter table transactions add constraint transactions_filed_by_valid
   check (filed_by is null or filed_by in ('hand', 'rule'));
 create index if not exists transactions_inbox_idx on transactions (user_id, payee_key) where status = 'inbox';
 create index if not exists transactions_match_keys_idx on transactions using gin (match_keys);
+
+-- =========================================================================
+-- Money — goals (PLAN-goals.md)
+-- =========================================================================
+-- Budget pledges and inbox clears pay coins, so they are SELECT-only and
+-- written by RPCs. Savings goals and contributions pay no coins (milestone
+-- titles are granted by an RPC that recomputes progress), so the owner writes
+-- them directly. Budgets with a null category (a cap on all spending) are
+-- allowed by "own budgets" above.
+
+alter table budget_pledges        enable row level security;
+alter table savings_goals         enable row level security;
+alter table savings_contributions enable row level security;
+alter table money_inbox_clears    enable row level security;
+
+drop policy if exists "own budget pledges" on budget_pledges;
+create policy "own budget pledges" on budget_pledges for select using (user_id = auth.uid());
+drop policy if exists "own inbox clears" on money_inbox_clears;
+create policy "own inbox clears" on money_inbox_clears for select using (user_id = auth.uid());
+drop policy if exists "own savings goals" on savings_goals;
+create policy "own savings goals" on savings_goals for all
+  using (user_id = auth.uid())
+  with check (user_id = auth.uid());
+drop policy if exists "own savings contributions" on savings_contributions;
+create policy "own savings contributions" on savings_contributions for all
+  using (user_id = auth.uid())
+  with check (user_id = auth.uid() and goal_id in (select g.id from savings_goals g where g.user_id = auth.uid()));
+
+alter table budget_pledges drop constraint if exists budget_pledges_state_valid;
+alter table budget_pledges add constraint budget_pledges_state_valid check (state in ('active', 'kept', 'forfeited'));
+alter table budget_pledges drop constraint if exists budget_pledges_month_first;
+alter table budget_pledges add constraint budget_pledges_month_first check (extract(day from month) = 1);
+alter table budget_pledges drop constraint if exists budget_pledges_amount_positive;
+alter table budget_pledges add constraint budget_pledges_amount_positive check (amount_paise > 0);
+alter table savings_goals drop constraint if exists savings_goals_valid;
+alter table savings_goals add constraint savings_goals_valid check (
+  target_paise > 0 and target_paise <= 100000000000
+  and char_length(btrim(name)) between 1 and 60
+  and target_on >= starts_on
+);
+alter table savings_contributions drop constraint if exists savings_contributions_valid;
+alter table savings_contributions add constraint savings_contributions_valid check (
+  amount_paise > 0 and amount_paise <= 100000000000 and char_length(coalesce(note, '')) <= 140
+);
+create index if not exists budget_pledges_user_idx on budget_pledges (user_id, month);
+create index if not exists savings_contributions_goal_idx on savings_contributions (goal_id);
 
 -- =========================================================================
 -- Recipes — R1 (PLAN-recipes.md)

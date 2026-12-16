@@ -1,4 +1,4 @@
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { ActivityIndicator, Pressable, RefreshControl, ScrollView, Text, View } from "react-native";
 import { router } from "expo-router";
 import { useFocusEffect } from "@react-navigation/native";
@@ -13,6 +13,9 @@ import {
   bigPayments, dailySpend, monthBounds, monthTotals, paceVsLastMonth, shiftMonth, topPayees,
 } from "@/features/money/ui/insights";
 import { useBudgetsQuery, useCategoriesQuery, useInboxCountQuery, useRangeQuery } from "@/features/money/ui/useMoney";
+import { budgetPace } from "@/features/money/goals/derived";
+import { useBudgetStatusQuery } from "@/features/money/goals/useMoneyGoals";
+import { useMarkInboxClear } from "@/features/quests/useQuests";
 import { MonthSwitcher } from "@/features/money/ui/components/MonthSwitcher";
 import { DayBars } from "@/features/money/ui/components/DayBars";
 import { PaymentRow } from "@/features/money/ui/components/PaymentRow";
@@ -41,6 +44,14 @@ export default function MoneyTab() {
   const budgetsQ = useBudgetsQuery();
   const qc = useQueryClient();
   const [refreshing, setRefreshing] = useState(false);
+  const statusQ = useBudgetStatusQuery(b.start);
+  const markClear = useMarkInboxClear();
+  // "Sort the loot": an empty inbox seen today counts (server re-checks it).
+  const toSortNow = countQ.data;
+  useEffect(() => {
+    if (toSortNow === 0) markClear.mutate();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [toSortNow]);
 
   const setAddHandler = useAddAction((s) => s.setHandler);
   useFocusEffect(
@@ -67,6 +78,9 @@ export default function MoneyTab() {
   const big = bigPayments(rows, cats, BIG_PAYMENT_PAISE).slice(0, 5);
   const byCategory = monthSummary(rows, cats, budgetsQ.data ?? [], b.start);
   const toSort = countQ.data ?? 0;
+  const paceOf = (spentPaise: number, amountPaise: number) => budgetPace({ spentPaise, amountPaise, day, daysInMonth: b.days });
+  const capBudget = statusQ.data?.find((x) => x.categoryId === null);
+  const PACE_COLOR = { ok: theme.color.hero, warn: theme.color.gold, over: theme.color.danger } as const;
   const openAll = (params: Record<string, string>) => router.push({ pathname: "/money/all", params: { month, ...params } });
 
   const paceLine = (() => {
@@ -122,6 +136,26 @@ export default function MoneyTab() {
               {totals.unsorted > 0 ? (
                 <Text style={m.muted}>{formatRupees(totals.unsorted)} of the spending is still unsorted.</Text>
               ) : null}
+              {capBudget ? (() => {
+                const p = paceOf(totals.spent, capBudget.amountPaise);
+                return (
+                  <View style={{ gap: 4 }}>
+                    <View style={m.track}>
+                      <View style={[m.fill, { width: `${Math.min(100, p.usedPct)}%`, backgroundColor: PACE_COLOR[p.state] }]} />
+                    </View>
+                    <Text style={m.muted}>
+                      {p.usedPct}% of your {formatRupees(capBudget.amountPaise)} budget{isCurrent ? `, ${p.pacePct}% of the month gone` : ""}.
+                    </Text>
+                  </View>
+                );
+              })() : null}
+            </HardShadow>
+
+            <HardShadow style={m.card} onPress={() => router.push("/goals")} aria-label="Budgets and goals">
+              <View style={m.row}>
+                <Text style={m.buttonText}>🎯 Budgets and goals</Text>
+                <Text style={m.buttonText}>›</Text>
+              </View>
             </HardShadow>
 
             <HardShadow style={m.card}>
@@ -152,8 +186,9 @@ export default function MoneyTab() {
               <Text style={m.h2}>By category</Text>
               {byCategory.rows.length === 0 ? <Text style={m.muted}>Nothing sorted in {formatMonth(month)} yet.</Text> : null}
               {byCategory.rows.map((r) => {
-                const over = r.budgetPaise > 0 && r.spentPaise > r.budgetPaise;
-                const pct = r.budgetPaise > 0 ? Math.min(1, r.spentPaise / r.budgetPaise) : 0;
+                const p = r.budgetPaise > 0 ? paceOf(r.spentPaise, r.budgetPaise) : null;
+                const over = p?.state === "over";
+                const pct = p ? Math.min(1, p.usedPct / 100) : 0;
                 return (
                   <Pressable key={r.categoryId} style={{ gap: 4 }} onPress={() => openAll({ category: r.categoryId })}>
                     <View style={m.row}>
@@ -165,7 +200,7 @@ export default function MoneyTab() {
                     </View>
                     {r.budgetPaise > 0 ? (
                       <View style={m.track}>
-                        <View style={[m.fill, { width: `${pct * 100}%` }, over && { backgroundColor: theme.color.danger }]} />
+                        <View style={[m.fill, { width: `${pct * 100}%`, backgroundColor: PACE_COLOR[p?.state ?? "ok"] }]} />
                       </View>
                     ) : null}
                   </Pressable>

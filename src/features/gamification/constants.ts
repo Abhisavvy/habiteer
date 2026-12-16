@@ -51,6 +51,12 @@ export const TITLE_LEVELS: Record<string, number> = {
   // profiles RLS gate can never satisfy it — the title_grants arm is the only
   // way to equip it. Same 9999 the generator already uses for unknown ids.
   marathoner: 9999,
+  // EARNED by savings goals (PLAN-goals.md §4): 25%, 50%, 75% and 100% of any
+  // savings goal. Same unreachable sentinel, same title_grants-only path.
+  stasher: 9999,
+  nest_builder: 9999,
+  vault_keeper: 9999,
+  goal_getter: 9999,
 };
 export const CARD_SKIN_LEVELS: Record<string, number> = {
   plain: 1, // default
@@ -71,7 +77,7 @@ export const DEFAULT_CARD_SKIN = "plain";
  * limited-time EVENT (hidden + unclaimable outside the window); windows are
  * configured/rotated by hand here (no cron). Reward is COINS only — never XP,
  * which would perturb levels/leagues. */
-export type QuestMetric = "completions" | "active_days" | "coins_earned";
+export type QuestMetric = "completions" | "active_days" | "coins_earned" | "inbox_clear_days";
 export type QuestDef = {
   id: string;
   metric: QuestMetric;
@@ -83,7 +89,11 @@ export type QuestDef = {
 export const QUESTS: QuestDef[] = [
   { id: "busy_bee", metric: "completions", goal: 15, reward: 40 },
   { id: "steady", metric: "active_days", goal: 5, reward: 30 },
-  { id: "coin_rush", metric: "coins_earned", goal: 200, reward: 50 },
+  // coin_rush paid 50 until 16 Dec 2026; it gave 20 to sort_the_loot so the
+  // weekly quest budget stays at 120 coins (PLAN-goals.md §4, owner's call).
+  { id: "coin_rush", metric: "coins_earned", goal: 200, reward: 30 },
+  // Money: the inbox was empty on 4 days this week (see fn_mark_inbox_clear).
+  { id: "sort_the_loot", metric: "inbox_clear_days", goal: 4, reward: 20 },
   // Example limited-time EVENT (manually windowed); higher reward, this week only.
   { id: "weekend_warrior", metric: "completions", goal: 8, reward: 60, activeFrom: "2026-07-20", activeUntil: "2026-07-27" },
 ];
@@ -115,3 +125,29 @@ export const GOAL_TARGET_MIN = 8;
  * unreachable-by-construction, and unreachable is punitive once money is on
  * the line. */
 export const GOAL_MIN_WINDOW_DAYS = 7;
+
+/** Money goals (PLAN-goals.md). Mirrored into SQL by gen-sql-constants.ts. */
+
+/** A budget turns amber at this share of the month's amount. */
+export const BUDGET_WARN_PCT = 80;
+/** A budget is also "at risk" when spending runs ahead of the month's pace by more than this share of the amount. */
+export const BUDGET_PACE_SLACK_PCT = 10;
+/**
+ * Budget pledges: the days of the month whose cumulative spending is checked
+ * against the pace (amount × day ÷ days in month). Each one passed on pace
+ * returns a quarter of the stake; keeping the whole month returns the rest
+ * plus GOAL_BONUS_PCT. Reuses goal_checkpoint_payout_total and
+ * goal_completion_bonus, so a budget pledge pays exactly like a habit pledge.
+ */
+export const BUDGET_CHECKPOINT_DAYS = [7, 14, 21];
+/** Cap on one budget pledge, so trust-based tracking can't be farmed (PLAN-goals.md §5). */
+export const BUDGET_PLEDGE_STAKE_MAX = 200;
+/** A pledge on the current month can start up to this day; next month's any time. */
+export const BUDGET_PLEDGE_LAST_START_DAY = 7;
+/** Savings milestones, in order: the share of the target, and the title it grants. */
+export const SAVINGS_MILESTONES: { pct: number; title: string }[] = [
+  { pct: 25, title: "stasher" },
+  { pct: 50, title: "nest_builder" },
+  { pct: 75, title: "vault_keeper" },
+  { pct: 100, title: "goal_getter" },
+];

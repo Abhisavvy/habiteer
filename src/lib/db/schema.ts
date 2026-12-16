@@ -194,13 +194,73 @@ export const budgets = pgTable("budgets", {
   id: uuid("id").primaryKey().defaultRandom(),
   userId: uuid("user_id").references(() => profiles.id),
   groupId: uuid("group_id").references(() => groups.id),
-  categoryId: uuid("category_id").notNull().references(() => categories.id),
+  // null = a cap on all spending (PLAN-goals.md §2); otherwise one category.
+  categoryId: uuid("category_id").references(() => categories.id),
   name: text("name").notNull(),
   amountPaise: bigint("amount_paise", { mode: "number" }).notNull(),
   period: text("period").notNull().default("month"), // 'month' (only value in P1a)
   kind: text("kind").notNull().default("variable"), // 'fixed' | 'variable' | 'fun'
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow(),
 });
+
+/**
+ * A coin stake on keeping a budget for one month (PLAN-goals.md §4). Written
+ * only by security-definer RPCs; the amount and category are copied from the
+ * budget at creation, so editing the budget mid-month can't move the target.
+ */
+export const budgetPledges = pgTable(
+  "budget_pledges",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: uuid("user_id").notNull().references(() => profiles.id),
+    budgetId: uuid("budget_id").references(() => budgets.id, { onDelete: "set null" }),
+    categoryId: uuid("category_id"), // snapshot; null = all spending
+    amountPaise: bigint("amount_paise", { mode: "number" }).notNull(),
+    month: date("month").notNull(), // first day of the month
+    stakedCoins: integer("staked_coins").notNull(),
+    checkpointsBanked: integer("checkpoints_banked").notNull().default(0),
+    state: text("state").notNull().default("active"), // 'active' | 'kept' | 'forfeited'
+    settledAt: timestamp("settled_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow(),
+  },
+  // One pledge per month in all: budgets are self-set, so one stake a month
+  // keeps the bonus from being farmed with easy budgets (PLAN-goals.md §5).
+  (t) => ({ onePerMonth: unique().on(t.userId, t.month) })
+);
+
+/** A long-term savings target (PLAN-goals.md §2). Fed by saving-category payments from starts_on, plus contributions. */
+export const savingsGoals = pgTable("savings_goals", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  userId: uuid("user_id").notNull().references(() => profiles.id),
+  name: text("name").notNull(),
+  targetPaise: bigint("target_paise", { mode: "number" }).notNull(),
+  startsOn: date("starts_on").notNull(),
+  targetOn: date("target_on").notNull(),
+  categoryIds: uuid("category_ids").array().notNull().default([]),
+  archivedAt: timestamp("archived_at", { withTimezone: true }),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow(),
+});
+
+/** Money put toward a savings goal outside the tracked payments: cash, savings that already existed. */
+export const savingsContributions = pgTable("savings_contributions", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  userId: uuid("user_id").notNull().references(() => profiles.id),
+  goalId: uuid("goal_id").notNull().references(() => savingsGoals.id, { onDelete: "cascade" }),
+  amountPaise: bigint("amount_paise", { mode: "number" }).notNull(),
+  on: date("on").notNull(),
+  note: text("note"),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow(),
+});
+
+/** Days the money inbox was seen empty, for the "Sort the loot" quest. Written only by fn_mark_inbox_clear. */
+export const moneyInboxClears = pgTable(
+  "money_inbox_clears",
+  {
+    userId: uuid("user_id").notNull().references(() => profiles.id),
+    day: date("day").notNull(),
+  },
+  (t) => ({ oncePerDay: unique().on(t.userId, t.day) })
+);
 
 /**
  * One row per real movement of money. Written only by the ingest Edge Function

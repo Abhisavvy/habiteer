@@ -91,12 +91,12 @@ export async function fetchBudgets(): Promise<Budget[]> {
   return ((data as Record<string, unknown>[]) ?? []).map((r) => ({ categoryId: r.category_id as string, amountPaise: Number(r.amount_paise) }));
 }
 
-export async function createCategory(name: string): Promise<Category> {
+export async function createCategory(name: string, kind: Category["kind"] = "expense"): Promise<Category> {
   const { data: u, error: ue } = await supabase.auth.getUser();
   if (ue) throw ue;
   const { data, error } = await supabase
     .from("categories")
-    .insert({ user_id: u.user!.id, name: name.trim(), kind: "expense" })
+    .insert({ user_id: u.user!.id, name: name.trim(), kind })
     .select("id, name, color, kind")
     .single();
   if (error) throw error;

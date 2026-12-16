@@ -7,7 +7,7 @@ import { Confetti } from "@/components/Confetti";
 import { theme } from "@/constants/theme";
 import { fonts } from "@/constants/fonts";
 import { useCompletionsQuery } from "@/features/completions/useCompletions";
-import { useQuestClaimsQuery, useClaimQuest } from "@/features/quests/useQuests";
+import { useQuestClaimsQuery, useClaimQuest, useInboxClearDaysQuery } from "@/features/quests/useQuests";
 import { activeQuestStatuses } from "@/features/quests/derived";
 import { questCopy } from "@/features/quests/catalog";
 import { today } from "@/features/trackables/today";
@@ -18,12 +18,13 @@ const CLAIM_CONFETTI_MS = 900;
 export default function Quests() {
   const { data: completions, isLoading } = useCompletionsQuery();
   const { data: claims } = useQuestClaimsQuery();
+  const { data: inboxClearDays } = useInboxClearDaysQuery();
   const claimMutation = useClaimQuest();
   const [justClaimed, setJustClaimed] = useState<string | null>(null);
 
   const todayStr = today();
   const week = weekStart(todayStr);
-  const statuses = activeQuestStatuses(completions ?? [], todayStr);
+  const statuses = activeQuestStatuses(completions ?? [], todayStr, inboxClearDays ?? []);
   const claimedThisWeek = new Set((claims ?? []).filter((c) => c.week === week).map((c) => c.questId));
 
   const onClaim = (questId: string) => {

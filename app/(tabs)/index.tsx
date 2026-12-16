@@ -7,6 +7,8 @@ import { theme } from "@/constants/theme";
 import { fonts } from "@/constants/fonts";
 import { useTrackablesQuery, useCreateTrackable, useUpdateTrackable, useArchiveTrackable } from "@/features/trackables/useTrackables";
 import { useInboxCountQuery } from "@/features/money/ui/useMoney";
+import { useBudgetStatusQuery, useSavingsGoalsQuery } from "@/features/money/goals/useMoneyGoals";
+import { budgetPace } from "@/features/money/goals/derived";
 import { filterDueToday, today } from "@/features/trackables/today";
 import { TrackableCard } from "@/features/trackables/components/TrackableCard";
 import { TrackablePanel } from "@/features/trackables/components/TrackablePanel";
@@ -47,6 +49,16 @@ type PanelState = { mode: "add" } | { mode: "edit"; trackable: Trackable } | nul
 export default function Home() {
   const { data: trackables, isLoading, error, refetch: refetchTrackables } = useTrackablesQuery();
   const { data: moneyInbox } = useInboxCountQuery();
+  // Goals card (PLAN-goals.md §3): this month's budgets by pace, and savings goals.
+  const todayForGoals = today();
+  const { data: budgetStatus } = useBudgetStatusQuery(`${todayForGoals.slice(0, 7)}-01`);
+  const { data: savingsGoals } = useSavingsGoalsQuery();
+  const budgetStates = (budgetStatus ?? []).map((b) => {
+    const [y, mo] = todayForGoals.split("-").map(Number);
+    const days = new Date(Date.UTC(y, mo, 0)).getUTCDate();
+    return budgetPace({ spentPaise: b.spentPaise, amountPaise: b.amountPaise, day: Number(todayForGoals.slice(8, 10)), daysInMonth: days }).state;
+  });
+  const atRisk = budgetStates.filter((st) => st !== "ok").length;
   const { data: completions, refetch: refetchCompletions } = useCompletionsQuery();
   const { data: profile } = useProfileQuery();
   const { data: coinBalance } = useCoinBalanceQuery();
@@ -317,6 +329,23 @@ export default function Home() {
             </View>
           </HardShadow>
         ) : null}
+
+        {!isLoading && !error && (
+          <HardShadow style={styles.cookCard} onPress={() => router.push("/goals")} aria-label="Goals">
+            <Text style={styles.cookEmoji}>🎯</Text>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.cookTitle}>Goals</Text>
+              <Text style={styles.cookBody}>
+                {budgetStates.length || savingsGoals?.length
+                  ? [
+                      budgetStates.length ? `${budgetStates.length - atRisk} budget${budgetStates.length - atRisk === 1 ? "" : "s"} on track${atRisk ? `, ${atRisk} at risk` : ""}` : "",
+                      savingsGoals?.length ? `${savingsGoals.length} savings goal${savingsGoals.length === 1 ? "" : "s"}` : "",
+                    ].filter(Boolean).join(" · ")
+                  : "Set a budget or a savings goal."}
+              </Text>
+            </View>
+          </HardShadow>
+        )}
 
         {/* Rewards and weekly quests left the footer for Money and Recipes
             (PLAN-money-insights.md §2); they live here, next to the habits

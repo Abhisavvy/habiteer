@@ -16,7 +16,7 @@ export type AvatarColor = { id: string; level: number; hex: string; textColor: s
 /** `earned` titles are granted by an action (a completed staked pledge) rather
  * than by reaching `level`; their level is an unreachable sentinel, so the UI
  * must not present it as a level requirement. */
-export type Title = { id: string; level: number; label: string; earned?: boolean };
+export type Title = { id: string; level: number; label: string; earned?: boolean; /** What earns it, on the lock badge. */ hint?: string };
 
 export const AVATAR_COLORS: AvatarColor[] = [
   { id: "violet", level: AVATAR_COLOR_LEVELS.violet, hex: theme.color.violet, textColor: "#fff" },
@@ -35,7 +35,12 @@ export const TITLES: Title[] = [
   // so the picker must show it as locked until a title_grants row exists.
   // `earned: true` tells the UI to say "Complete a pledge" rather than
   // "LVL 9999", which would read as a bug.
-  { id: "marathoner", level: TITLE_LEVELS.marathoner, label: "Marathoner", earned: true },
+  { id: "marathoner", level: TITLE_LEVELS.marathoner, label: "Marathoner", earned: true, hint: "KEEP A PLEDGE" },
+  // Savings milestones (PLAN-goals.md §4): 25/50/75/100% of any savings goal.
+  { id: "stasher", level: TITLE_LEVELS.stasher, label: "Stasher", earned: true, hint: "SAVE 25%" },
+  { id: "nest_builder", level: TITLE_LEVELS.nest_builder, label: "Nest Builder", earned: true, hint: "SAVE 50%" },
+  { id: "vault_keeper", level: TITLE_LEVELS.vault_keeper, label: "Vault Keeper", earned: true, hint: "SAVE 75%" },
+  { id: "goal_getter", level: TITLE_LEVELS.goal_getter, label: "Goal Getter", earned: true, hint: "REACH A SAVINGS GOAL" },
 ];
 
 /** Account-wide card skins — all deliberately LIGHT tints so the card's

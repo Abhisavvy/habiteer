@@ -3296,3 +3296,28 @@ Plan: `PLAN-money-insights.md` (GO 2026-12-16, all three steps). Footer is the o
 ### Open
 - The all-payments list renders one month at a time in a ScrollView. Search across months would need a server query.
 - Year-long trends would need SQL views.
+
+## Goals that join money and habits (16 Dec)
+
+Plan: `PLAN-goals.md` (GO 2026-12-16, all four steps). "Sort the loot" pays 20; coin_rush drops from 50 to 30, so the weekly quest budget stays at 120 (owner's call).
+
+### What shipped
+- **Budgets:** add, edit and delete them on `app/goals/budget.tsx`. A budget covers one expense or fixed category, or all spending (`budgets.category_id` is now nullable). `fn_budget_status` returns this month's spending per budget. It follows the app's `insights.classify` rules, and a PGlite test checks the two agree.
+- **Goals screen** (`app/goals/index.tsx`): budgets with a pace bar (a tick marks how much of the month has gone; amber from 80% or when running ahead of pace, red when over), savings goals, and active habit pledges. A Goals card on Today shows on-track and at-risk counts. The Money tab shows the all-spending budget, colours the category bars by pace, and links to Goals.
+- **Savings goals** (`app/goals/saving.tsx`): name, target, date, the saving categories that feed it, and amounts added by hand. `fn_check_savings_goal` recomputes progress and grants the titles Stasher, Nest Builder, Vault Keeper and Goal Getter at 25, 50, 75 and 100%.
+- **Budget pledges:**
+  - Stake 10 to 200 coins on keeping a budget for a month, one pledge a month in all. This month's pledge can start until the 7th; next month's any time.
+  - Checkpoints on the 7th, 14th and 21st each return a quarter of the stake when spending is on pace. Keeping the month returns the rest plus 50%. Going over forfeits the unpaid part.
+  - A checkpoint, once paid, is never taken back. `fn_settle_budget_pledge` runs lazily when Goals opens. It reuses the habit-pledge payout functions.
+- **Sort the loot:** `fn_mark_inbox_clear` records a day when the money inbox is seen empty (Money tab or sort screen). `fn_claim_quest` counts those days (`inbox_clear_days`). The widget leaves this quest out, because it has no inbox data.
+- **Constants:** `BUDGET_*` and `SAVINGS_MILESTONES` live in `constants.ts`, mirrored by `gen-sql-constants.ts`.
+
+### Verification
+- Harness: 8 PGlite tests for the new SQL, covering spending parity, pledge pay-outs and forfeits, no claw-back, owner checks, savings titles and the quest. I broke the SQL on purpose twice to confirm the tests catch it.
+- Mac: 482 tests; `tsc` clean; regenerated constants identical.
+- Live: migration `0013` (4 new tables, one `DROP NOT NULL` on `budgets.category_id`, reviewed). RLS was turned on in the same transaction, then `db:apply-sql`. RLS is on for every table. The new functions are `authenticated` only; `fn_budget_spend` is callable by no client role.
+- APK built (arm64); the bundle has the new screens. Not yet seen on a device.
+
+### Open
+- Category budgets count only sorted payments, so they read ₹0 until the backlog is sorted.
+- Budget pledges run on trust, because re-sorting can game them. They are capped at 200 coins, one a month, with the bonus funded only by the stake.

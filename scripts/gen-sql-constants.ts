@@ -20,6 +20,10 @@ import {
   GOAL_STAKE_MIN,
   GOAL_TARGET_MIN,
   GOAL_MIN_WINDOW_DAYS,
+  BUDGET_CHECKPOINT_DAYS,
+  BUDGET_PLEDGE_STAKE_MAX,
+  BUDGET_PLEDGE_LAST_START_DAY,
+  SAVINGS_MILESTONES,
 } from "../src/features/gamification/constants";
 
 /**
@@ -354,5 +358,85 @@ as $$
 $$;
 `;
 
-writeFileSync(outPath, sql + pledgeSql);
+// Money goals (PLAN-goals.md). Budget pledges reuse the goal_* payout helpers
+// above; only the checkpoint days, the stake cap and the start window are new.
+const budgetDayCases = BUDGET_CHECKPOINT_DAYS.map((d, i) => `    when ${i + 1} then ${d}`).join("\n");
+const milestonePctCases = SAVINGS_MILESTONES.map((m, i) => `    when ${i + 1} then ${m.pct}`).join("\n");
+const milestoneTitleCases = SAVINGS_MILESTONES.map((m, i) => `    when ${i + 1} then '${m.title}'`).join("\n");
+const moneyGoalSql = `
+create or replace function public.budget_checkpoint_count()
+returns int
+language sql
+immutable
+set search_path = public, pg_catalog
+as $$
+  select ${BUDGET_CHECKPOINT_DAYS.length};
+$$;
+
+-- Day of the month whose cumulative spending checkpoint p_i (1-based) checks.
+create or replace function public.budget_checkpoint_day(p_i int)
+returns int
+language sql
+immutable
+set search_path = public, pg_catalog
+as $$
+  select case p_i
+${budgetDayCases}
+    else null
+  end;
+$$;
+
+create or replace function public.budget_pledge_stake_max()
+returns int
+language sql
+immutable
+set search_path = public, pg_catalog
+as $$
+  select ${BUDGET_PLEDGE_STAKE_MAX};
+$$;
+
+create or replace function public.budget_pledge_last_start_day()
+returns int
+language sql
+immutable
+set search_path = public, pg_catalog
+as $$
+  select ${BUDGET_PLEDGE_LAST_START_DAY};
+$$;
+
+create or replace function public.savings_milestone_count()
+returns int
+language sql
+immutable
+set search_path = public, pg_catalog
+as $$
+  select ${SAVINGS_MILESTONES.length};
+$$;
+
+create or replace function public.savings_milestone_pct(p_i int)
+returns int
+language sql
+immutable
+set search_path = public, pg_catalog
+as $$
+  select case p_i
+${milestonePctCases}
+    else null
+  end;
+$$;
+
+create or replace function public.savings_milestone_title(p_i int)
+returns text
+language sql
+immutable
+set search_path = public, pg_catalog
+as $$
+  select case p_i
+${milestoneTitleCases}
+    else null
+  end;
+$$;
+`;
+
+writeFileSync(outPath, sql + pledgeSql + moneyGoalSql);
 console.log("Wrote", outPath);

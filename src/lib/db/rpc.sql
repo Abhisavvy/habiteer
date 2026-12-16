@@ -631,6 +631,8 @@ begin
     when 'completions'  then (select count(*)::int from completions where user_id = auth.uid() and completed_on >= v_week)
     when 'active_days'  then (select count(distinct completed_on)::int from completions where user_id = auth.uid() and completed_on >= v_week)
     when 'coins_earned' then (select coalesce(sum(coins_earned), 0)::int from completions where user_id = auth.uid() and completed_on >= v_week)
+    -- Money (PLAN-goals.md §4): days this week the inbox was seen empty.
+    when 'inbox_clear_days' then (select count(*)::int from money_inbox_clears where user_id = auth.uid() and day >= v_week)
     else 0
   end;
   if v_progress < v_goal then
@@ -1503,6 +1505,284 @@ grant execute on function public.fn_ignore_transaction(uuid) to authenticated;
 grant execute on function public.fn_add_manual_transaction(text, bigint, date, text, uuid, text, text[]) to authenticated;
 grant execute on function public.fn_update_manual_transaction(uuid, text, bigint, date, text, uuid, text, text[]) to authenticated;
 grant execute on function public.fn_delete_manual_transaction(uuid) to authenticated;
+
+-- =========================================================================
+-- Money — goals (PLAN-goals.md)
+-- =========================================================================
+-- Spending follows the app's insights.classify exactly (tested against it):
+-- transfers and "not spending" never count; an unsorted debit counts toward an
+-- all-spending budget only; a debit filed in an expense or fixed category
+-- counts, and a credit filed there is a refund that subtracts. Money days are
+-- IST calendar days, like transactions.occurred_on.
+
+-- Internal: not callable by any client role.
+create or replace function public.fn_budget_spend(p_uid uuid, p_category uuid, p_from date, p_to date)
+returns bigint
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select coalesce(sum(
+    case
+      when t.status in ('transfer', 'ignored') then 0
+      when t.status = 'inbox' then case when t.direction = 'debit' and p_category is null then t.amount_paise else 0 end
+      when t.status = 'confirmed' and c.kind in ('expense', 'fixed') and (p_category is null or t.category_id = p_category)
+        then case when t.direction = 'debit' then t.amount_paise else -t.amount_paise end
+      else 0
+    end
+  ), 0)::bigint
+  from transactions t
+  left join categories c on c.id = t.category_id
+  where t.user_id = p_uid and t.occurred_on between p_from and p_to;
+$$;
+
+create or replace function public.money_today()
+returns date
+language sql
+stable
+set search_path = public, pg_catalog
+as $$
+  select (now() at time zone 'Asia/Kolkata')::date;
+$$;
+
+-- The caller's budgets with what each has spent in the month of p_month.
+create or replace function public.fn_budget_status(p_month date)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = public
+as $$
+declare
+  v_uid   uuid := auth.uid();
+  v_start date := date_trunc('month', p_month)::date;
+  v_end   date := (date_trunc('month', p_month) + interval '1 month' - interval '1 day')::date;
+begin
+  if v_uid is null then raise exception 'not signed in'; end if;
+  return coalesce((
+    select jsonb_agg(jsonb_build_object(
+      'id', b.id, 'name', b.name, 'category_id', b.category_id, 'amount_paise', b.amount_paise,
+      'spent_paise', fn_budget_spend(v_uid, b.category_id, v_start, v_end)
+    ) order by b.category_id is not null, b.name)
+    from budgets b where b.user_id = v_uid and b.group_id is null
+  ), '[]'::jsonb);
+end;
+$$;
+
+-- Stake coins on keeping a budget for a month: this month until the 7th (IST),
+-- or next month any time. The amount and category are copied, so editing the
+-- budget later can't move the target. One pledge per month in all.
+create or replace function public.fn_create_budget_pledge(p_budget_id uuid, p_month date, p_stake int)
+returns jsonb
+language plpgsql
+volatile
+security definer
+set search_path = public
+as $$
+declare
+  v_uid     uuid := auth.uid();
+  v_today   date := money_today();
+  v_this    date := date_trunc('month', money_today())::date;
+  v_budget  budgets;
+  v_balance int;
+  v_id      uuid;
+begin
+  if v_uid is null then raise exception 'not signed in'; end if;
+  perform 1 from profiles where id = v_uid for update;
+  select * into v_budget from budgets where id = p_budget_id and user_id = v_uid and group_id is null;
+  if not found then raise exception 'budget not found'; end if;
+  if p_month is distinct from (v_this + interval '1 month')::date
+     and not (p_month = v_this and extract(day from v_today) <= budget_pledge_last_start_day()) then
+    raise exception 'a pledge can start on this month until day %, or on next month', budget_pledge_last_start_day();
+  end if;
+  if p_stake is null or p_stake < goal_stake_min() or p_stake > budget_pledge_stake_max() then
+    raise exception 'stake must be between % and % coins', goal_stake_min(), budget_pledge_stake_max();
+  end if;
+  if exists (select 1 from budget_pledges where user_id = v_uid and month = p_month) then
+    raise exception 'you already have a pledge for that month';
+  end if;
+  select coalesce(sum(delta), 0) into v_balance from coin_ledger where user_id = v_uid;
+  if v_balance < p_stake then raise exception 'insufficient coins'; end if;
+
+  insert into budget_pledges (user_id, budget_id, category_id, amount_paise, month, staked_coins)
+    values (v_uid, v_budget.id, v_budget.category_id, v_budget.amount_paise, p_month, p_stake)
+    returning id into v_id;
+  insert into coin_ledger (user_id, delta, kind, ref_id) values (v_uid, -p_stake, 'pledge', v_id);
+  return jsonb_build_object('id', v_id, 'balance', (select coalesce(sum(delta), 0) from coin_ledger where user_id = v_uid));
+end;
+$$;
+
+-- Banks every checkpoint earned so far and, once the month is over, settles.
+-- Safe to call on every view: it pays only the difference from what is banked,
+-- and never takes back a checkpoint already paid (so re-sorting a payment
+-- after a checkpoint can't claw it back, PLAN-goals.md §5).
+--   Checkpoint i (day d of BUDGET_CHECKPOINT_DAYS) is earned once day d is
+--   over, if spending from the 1st through day d is at most amount × d ÷ days.
+--   After the month: kept (spent ≤ amount) pays the whole stake plus the bonus;
+--   otherwise the unbanked rest is forfeited.
+create or replace function public.fn_settle_budget_pledge(p_id uuid)
+returns jsonb
+language plpgsql
+volatile
+security definer
+set search_path = public
+as $$
+declare
+  v_uid     uuid := auth.uid();
+  v_today   date := money_today();
+  v_p       budget_pledges;
+  v_end     date;
+  v_days    int;
+  v_day     int;
+  v_cp      date;
+  v_spent   bigint;
+  v_earned  int := 0;
+  v_payout  int := 0;
+  v_bonus   int := 0;
+  v_over    boolean;
+  v_kept    boolean := false;
+  v_checks  jsonb := '[]'::jsonb;
+  i         int;
+begin
+  if v_uid is null then raise exception 'not signed in'; end if;
+  perform 1 from profiles where id = v_uid for update;
+  select * into v_p from budget_pledges where id = p_id and user_id = v_uid for update;
+  if not found then raise exception 'pledge not found'; end if;
+  v_end  := (v_p.month + interval '1 month' - interval '1 day')::date;
+  v_days := extract(day from v_end)::int;
+  v_over := v_today > v_end;
+
+  for i in 1..budget_checkpoint_count() loop
+    v_day := budget_checkpoint_day(i);
+    v_cp  := v_p.month + (v_day - 1);
+    if v_today > v_cp then
+      v_spent := fn_budget_spend(v_uid, v_p.category_id, v_p.month, v_cp);
+      -- spent <= amount × day ÷ days, in integers.
+      if v_spent * v_days <= v_p.amount_paise * v_day then v_earned := v_earned + 1; end if;
+      v_checks := v_checks || jsonb_build_object('day', v_day, 'on_pace', v_spent * v_days <= v_p.amount_paise * v_day);
+    else
+      v_checks := v_checks || jsonb_build_object('day', v_day, 'on_pace', null);
+    end if;
+  end loop;
+
+  v_spent := fn_budget_spend(v_uid, v_p.category_id, v_p.month, least(v_today, v_end));
+  if v_p.state <> 'active' then
+    return jsonb_build_object('state', v_p.state, 'banked', v_p.checkpoints_banked, 'payout', 0, 'bonus', 0,
+      'spent_paise', v_spent, 'checkpoints', v_checks, 'alreadySettled', true);
+  end if;
+
+  if v_over then
+    v_kept := fn_budget_spend(v_uid, v_p.category_id, v_p.month, v_end) <= v_p.amount_paise;
+    if v_kept then v_earned := goal_checkpoint_count(); end if;
+  end if;
+  v_earned := greatest(v_earned, v_p.checkpoints_banked);
+
+  v_payout := goal_checkpoint_payout_total(v_p.staked_coins, v_earned)
+            - goal_checkpoint_payout_total(v_p.staked_coins, v_p.checkpoints_banked);
+  if v_payout > 0 then
+    insert into coin_ledger (user_id, delta, kind, ref_id) values (v_uid, v_payout, 'pledge_return', v_p.id);
+  end if;
+  if v_kept then
+    v_bonus := goal_completion_bonus(v_p.staked_coins);
+    if v_bonus > 0 then
+      insert into coin_ledger (user_id, delta, kind, ref_id) values (v_uid, v_bonus, 'pledge_bonus', v_p.id);
+    end if;
+  elsif v_over then
+    -- Zero-delta audit row, as fn_settle_goal writes: the stake left at creation.
+    insert into coin_ledger (user_id, delta, kind, ref_id) values (v_uid, 0, 'pledge_forfeit', v_p.id);
+  end if;
+
+  update budget_pledges set
+    checkpoints_banked = v_earned,
+    state = case when not v_over then 'active' when v_kept then 'kept' else 'forfeited' end,
+    settled_at = case when v_over then now() else null end
+  where id = v_p.id;
+
+  return jsonb_build_object(
+    'state', case when not v_over then 'active' when v_kept then 'kept' else 'forfeited' end,
+    'banked', v_earned, 'payout', v_payout, 'bonus', v_bonus, 'spent_paise', v_spent, 'checkpoints', v_checks,
+    'balance', (select coalesce(sum(delta), 0) from coin_ledger where user_id = v_uid)
+  );
+end;
+$$;
+
+-- A savings goal's progress, recomputed: contributions plus payments filed in
+-- its saving categories from starts_on (debits add, credits subtract). Grants
+-- every milestone title the progress has reached; granting is idempotent.
+create or replace function public.fn_check_savings_goal(p_id uuid)
+returns jsonb
+language plpgsql
+volatile
+security definer
+set search_path = public
+as $$
+declare
+  v_uid      uuid := auth.uid();
+  v_goal     savings_goals;
+  v_payments bigint;
+  v_contrib  bigint;
+  v_saved    bigint;
+  v_new      text[] := '{}';
+  v_title    text;
+  i          int;
+begin
+  if v_uid is null then raise exception 'not signed in'; end if;
+  select * into v_goal from savings_goals where id = p_id and user_id = v_uid;
+  if not found then raise exception 'savings goal not found'; end if;
+
+  select coalesce(sum(case when t.direction = 'debit' then t.amount_paise else -t.amount_paise end), 0)
+    into v_payments
+    from transactions t
+   where t.user_id = v_uid and t.status = 'confirmed' and t.category_id = any(v_goal.category_ids)
+     and t.occurred_on >= v_goal.starts_on;
+  select coalesce(sum(amount_paise), 0) into v_contrib from savings_contributions where goal_id = v_goal.id and user_id = v_uid;
+  v_saved := v_payments + v_contrib;
+
+  for i in 1..savings_milestone_count() loop
+    if v_saved * 100 >= v_goal.target_paise * savings_milestone_pct(i) then
+      insert into title_grants (user_id, title_id) values (v_uid, savings_milestone_title(i))
+        on conflict (user_id, title_id) do nothing
+        returning title_id into v_title;
+      if v_title is not null then v_new := v_new || v_title; v_title := null; end if;
+    end if;
+  end loop;
+
+  return jsonb_build_object('saved_paise', v_saved, 'from_payments', v_payments, 'from_contributions', v_contrib,
+                            'titles_granted', to_jsonb(v_new));
+end;
+$$;
+
+-- Records today (the quest calendar's day) as an inbox-clear day, if the
+-- caller's money inbox is empty right now. Counted by the "Sort the loot" quest.
+create or replace function public.fn_mark_inbox_clear()
+returns boolean
+language plpgsql
+volatile
+security definer
+set search_path = public
+as $$
+declare
+  v_uid uuid := auth.uid();
+begin
+  if v_uid is null then raise exception 'not signed in'; end if;
+  if exists (select 1 from transactions where user_id = v_uid and status = 'inbox') then return false; end if;
+  insert into money_inbox_clears (user_id, day) values (v_uid, current_app_date()) on conflict (user_id, day) do nothing;
+  return true;
+end;
+$$;
+
+revoke execute on function public.fn_budget_spend(uuid, uuid, date, date) from public, anon, authenticated;
+revoke execute on function public.fn_budget_status(date) from public, anon;
+revoke execute on function public.fn_create_budget_pledge(uuid, date, int) from public, anon;
+revoke execute on function public.fn_settle_budget_pledge(uuid) from public, anon;
+revoke execute on function public.fn_check_savings_goal(uuid) from public, anon;
+revoke execute on function public.fn_mark_inbox_clear() from public, anon;
+grant execute on function public.fn_budget_status(date) to authenticated;
+grant execute on function public.fn_create_budget_pledge(uuid, date, int) to authenticated;
+grant execute on function public.fn_settle_budget_pledge(uuid) to authenticated;
+grant execute on function public.fn_check_savings_goal(uuid) to authenticated;
+grant execute on function public.fn_mark_inbox_clear() to authenticated;
 
 -- =========================================================================
 -- Recipes — R1: daily call cap (PLAN-recipes.md §7).
