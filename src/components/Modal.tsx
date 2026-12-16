@@ -1,12 +1,11 @@
 import { createContext, useContext, useEffect, useRef, useState } from "react";
-import { NavigationContext } from "@react-navigation/native";
 import type { ReactNode } from "react";
-import { View, Text, Pressable, Animated, StyleSheet, ScrollView, useWindowDimensions, BackHandler } from "react-native";
+import { View, Text, Pressable, Animated, StyleSheet, ScrollView, useWindowDimensions } from "react-native";
 import { HardShadow, type HapticKind } from "@/components/HardShadow";
 import { theme } from "@/constants/theme";
 import { fonts } from "@/constants/fonts";
 import { getReduceMotionCached } from "@/hooks/useReduceMotion";
-import { useOverlays } from "@/features/navigation/overlays";
+import { usePopupRules } from "@/components/usePopupRules";
 import { exitGate } from "@/features/navigation/exitGate";
 
 const SCRIM_FADE_MS = 220;
@@ -67,7 +66,6 @@ export function Modal({
   // auto-height wrapper above it, which cut short forms off mid-button
   // (New reward's Cancel/Add, seen on a phone 16 Dec).
   const sheetMaxHeight = Math.round(useWindowDimensions().height * SHEET_MAX_SHARE);
-  const pushOverlay = useOverlays((s) => s.push);
   const scrimAnim = useRef(new Animated.Value(0)).current;
   const cardAnim = useRef(new Animated.Value(0)).current;
   // Most of the 6 concrete modals are conditionally MOUNTED (`{x && <Foo
@@ -115,37 +113,10 @@ export function Modal({
     });
   };
 
-  // Whether this pop-up's screen is the one on show. Tabs stay mounted, so a
-  // pop-up left open on another tab must not dim this tab's bar.
-  const navigation = useContext(NavigationContext);
-  const [focused, setFocused] = useState(() => navigation?.isFocused() ?? true);
-  useEffect(() => {
-    if (!navigation) return;
-    setFocused(navigation.isFocused());
-    const offFocus = navigation.addListener("focus", () => setFocused(true));
-    const offBlur = navigation.addListener("blur", () => setFocused(false));
-    return () => {
-      offFocus();
-      offBlur();
-    };
-  }, [navigation]);
-
-  // Tell the tab bar a pop-up is showing here, so it dims and stops taking
-  // taps (it lives outside the screen, where this backdrop can't reach).
+  // The shared pop-up rules: the tab bar dims while this shows on the screen
+  // in view, and Android's Back closes it rather than leaving the screen.
   const showing = visible && !closed;
-  useEffect(() => (showing && focused ? pushOverlay() : undefined), [showing, focused, pushOverlay]);
-
-  // Android's back button closes the pop-up, rather than leaving the screen
-  // with the pop-up still open behind it.
-  useEffect(() => {
-    if (!showing || !focused) return;
-    const sub = BackHandler.addEventListener("hardwareBackPress", () => {
-      animateOutThenCall(onRequestClose);
-      return true;
-    });
-    return () => sub.remove();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [showing, focused, onRequestClose]);
+  usePopupRules(showing, () => animateOutThenCall(onRequestClose));
 
   if (!visible || closed) return null;
 

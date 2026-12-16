@@ -80,7 +80,7 @@ export function HabitWidget({ snapshot, dark }: { snapshot: WidgetSnapshot; dark
         <FlexWidget style={{ width: "match_parent", flex: 1, alignItems: "center", justifyContent: "center", flexDirection: "column" }}>
           <TextWidget text="🎉" style={{ fontSize: 26 }} />
           <TextWidget
-            text="Nothing due today"
+            text={snapshot.stale ? "Open Habiteer to load today" : "Nothing due today"}
             style={{ fontSize: 14, fontFamily: FONT.body, fontWeight: "bold", color: p.text, marginTop: 2 }}
           />
         </FlexWidget>

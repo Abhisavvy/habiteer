@@ -3636,3 +3636,17 @@ From the code review, batch 3. Migration 0018 plus constants, RLS and RPC in one
 - Live DB: `imports/apply-batch3.mjs` runs 12 scenarios on throwaway habits, each rolled back. The red run failed 7. The dry run then exposed the gap-before-a-streak drain, which was fixed test-first with two more scenarios. All 12 pass after the commit, including a week habit, Undo, and the wallet matching the ledger and completion sums.
 - From outside: `fn_wallet` refuses the public key (401). `freeze_bridges` shows it nothing. The gap helpers are not exposed.
 - `rpc.test.ts` gains a case for the gap before a streak. It is not run until batch 6.
+
+## Review batch 4: navigation and widgets (16 Dec, night)
+
+From the code review, batch 4. App only; no database change.
+
+- **Tabs under every screen.** `unstable_settings.initialRouteName = "(tabs)"` in the root layout. A screen opened by a widget, a reminder or a link now has the tabs under it, so Android's Back goes to them instead of leaving the app.
+- **No second copy of the tabs.** A reminder tap and Goals' habit cards return with `router.dismissTo("/(tabs)")`. `router.push` stacked another Today, so Back landed on Today again. A test fails if `router.push("/(tabs)")` comes back.
+- **Sign-out clears the phone** (`useSignOut`, with `signOutCleanup` tested). It drops the query cache, deletes the widget snapshots, redraws every widget empty, and cancels reminders. Each step runs even if another fails. Before, only the session went, so the next account briefly saw the last one's data and the widgets kept showing money.
+- **Dated widget snapshots.** The habit snapshot carries its day (`isStaleSnapshot`, `staleView`, tested). On a new day the widget rebuilds it from the server in the background (`refreshHabitSnapshot`). Offline or signed out, it shows "Open Habiteer to load today" with no rows. A tap on a row from yesterday's list shows today's list instead of completing anything.
+- **Celebrations follow the pop-up rules.** `usePopupRules` is lifted out of Modal and shared with the level-up and redeem celebrations. The tab bar dims behind them, and Back dismisses them instead of exiting the app.
+
+### Verification
+- 10 new unit tests, red first, including static checks on the root layout, `router.push("/(tabs)")` and the pop-up rules. 722 pass, tsc clean.
+- Phone checks are done with the release build at the end of the batches.

@@ -115,7 +115,7 @@ export function TodayWidgetExpanded({ snapshot, dark }: { snapshot: WidgetSnapsh
         <FlexWidget style={{ width: "match_parent", flex: 1, alignItems: "center", justifyContent: "center", flexDirection: "column" }}>
           <TextWidget text="🎉" style={{ fontSize: 28 }} />
           <TextWidget
-            text="Nothing due today"
+            text={snapshot.stale ? "Open Habiteer to load today" : "Nothing due today"}
             style={{ fontSize: 15, fontFamily: FONT.body, fontWeight: "bold", color: p.text, marginTop: 2 }}
           />
         </FlexWidget>

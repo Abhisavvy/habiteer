@@ -171,7 +171,7 @@ export default function Goals() {
               const t = trackablesQ.data?.find((x) => x.id === g.trackableId);
               const st = goalStatus(g, completionsQ.data ?? [], habitToday);
               return (
-                <HardShadow key={g.id} style={m.card} onPress={() => router.push("/(tabs)")}>
+                <HardShadow key={g.id} style={m.card} onPress={() => router.dismissTo("/(tabs)")}>
                   <View style={m.row}>
                     <Text style={m.body}>{t ? `${t.emoji} ${t.name}` : "Habit"}</Text>
                     <Text style={m.amount}>{st.progress} / {g.targetCount}</Text>

@@ -18,6 +18,15 @@ import { useNotificationTapHandler } from "@/features/reminders/useNotificationT
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
 
+/**
+ * The tabs sit under every stack screen, even one opened directly by a widget,
+ * a reminder or a web link. Without this, Android's Back left the app from
+ * such a screen, because nothing was under it (review batch 4).
+ */
+export const unstable_settings = {
+  initialRouteName: "(tabs)",
+};
+
 // Habit reminders should still pop a banner/sound if the app is foregrounded.
 // Phones only: the web build has no reminders.
 if (Platform.OS !== "web") Notifications.setNotificationHandler({

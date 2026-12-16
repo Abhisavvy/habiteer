@@ -6,10 +6,12 @@ import { StreakWidget } from "./StreakWidget";
 import { ComboWidget } from "./ComboWidget";
 import { QuestWidget } from "./QuestWidget";
 import { loadSnapshot, saveSnapshot } from "./storage";
-import { capSnapshotRows, rowsForHeight, rowsForHeightExpanded, type WidgetSnapshot } from "./snapshot";
+import { capSnapshotRows, isStaleSnapshot, rowsForHeight, rowsForHeightExpanded, staleView, type WidgetSnapshot } from "./snapshot";
+import { refreshHabitSnapshot } from "./habitData";
+import { today } from "@/features/trackables/today";
 import { completeTrackable } from "@/features/completions/api";
 import { markRanOut } from "@/features/recipes/api";
-import { isLifeWidget, renderLifeWidget } from "./lifeRender";
+import { isLifeWidget, LIFE_WIDGETS, renderLifeWidget } from "./lifeRender";
 import { ranOutLocally, shouldRefetch } from "./lifeSnapshot";
 import { refreshLifeSnapshots } from "./lifeData";
 import { RAN_OUT_ACTION } from "./PantryWidget";
@@ -32,6 +34,7 @@ export const WIDGET_NAMES = {
 type WidgetName = (typeof WIDGET_NAMES)[keyof typeof WIDGET_NAMES];
 
 const EMPTY_SNAPSHOT: WidgetSnapshot = {
+  day: null,
   items: [],
   coinBalance: 0,
   topStreak: 0,
@@ -71,6 +74,35 @@ function renderForWidget(name: string, snapshot: WidgetSnapshot, heightDp: numbe
 }
 
 const KNOWN_NAMES: readonly string[] = Object.values(WIDGET_NAMES);
+
+/** Every widget type the app registers: the habit suite and the money and food widgets. */
+export const ALL_WIDGET_NAMES: string[] = [...Object.values(WIDGET_NAMES), ...Object.values(LIFE_WIDGETS)];
+
+/** A widget's signed-out look: no data, an "Open Habiteer" prompt. Used by sign-out to redraw at once. */
+export function renderSignedOut(name: string, heightDp: number) {
+  if (isLifeWidget(name)) return renderLifeWidget(name, null, null, heightDp, new Date().toISOString());
+  return renderForWidget(name, staleView(EMPTY_SNAPSHOT), heightDp);
+}
+
+/**
+ * Today's habit snapshot: the stored one if it was built for today; else one
+ * rebuilt from the server (the app may not have been opened since midnight
+ * UTC); else, offline or signed out, the stale view, which offers no rows to
+ * tap. Before, yesterday's list showed as today's, and a tap completed it for
+ * the new day (review batch 4).
+ */
+async function currentSnapshot(): Promise<WidgetSnapshot> {
+  const stored = (await loadSnapshot()) ?? EMPTY_SNAPSHOT;
+  const day = today();
+  if (!isStaleSnapshot(stored, day)) return stored;
+  try {
+    const fresh = await refreshHabitSnapshot(day);
+    if (fresh) return fresh;
+  } catch (err) {
+    console.warn("[widget] habit refresh failed, showing the stale view:", err);
+  }
+  return staleView(stored);
+}
 
 /**
  * Money and Food widgets: draw from the stored snapshots, refetching first
@@ -134,8 +166,8 @@ export const widgetTaskHandler = async (props: WidgetTaskHandlerProps) => {
     case "WIDGET_ADDED":
     case "WIDGET_UPDATE":
     case "WIDGET_RESIZED": {
-      const stored = (await loadSnapshot()) ?? EMPTY_SNAPSHOT;
-      const rendered = renderForWidget(name, stored, props.widgetInfo.height);
+      const current = await currentSnapshot();
+      const rendered = renderForWidget(name, current, props.widgetInfo.height);
       if (rendered) props.renderWidget(rendered);
       break;
     }
@@ -150,6 +182,14 @@ export const widgetTaskHandler = async (props: WidgetTaskHandlerProps) => {
       if (!id) break;
 
       const stored = (await loadSnapshot()) ?? EMPTY_SNAPSHOT;
+      // A row from an earlier day's list: don't complete it for today. Show
+      // today's list instead, so the next tap is on a real row.
+      if (isStaleSnapshot(stored, today())) {
+        const current = await currentSnapshot();
+        const fresh = renderForWidget(name, current, props.widgetInfo.height);
+        if (fresh) props.renderWidget(fresh);
+        break;
+      }
 
       // Optimistic: flip it locally and re-render immediately — the "one tap
       // from the home screen" this whole feature exists for.
