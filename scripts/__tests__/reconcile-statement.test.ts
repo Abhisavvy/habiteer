@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { missedRow, monthCounts } from "../reconcile-statement";
+import { closingBalance, missedRow, monthCounts } from "../reconcile-statement";
 import type { StatementLine } from "../../src/features/money/statement/hdfcStatement";
 
 const upi: StatementLine = {
@@ -43,5 +43,26 @@ describe("missedRow — a missed statement line as a stored payment", () => {
 describe("monthCounts", () => {
   it("counts lines per month, oldest first", () => {
     expect(monthCounts([upi, atm, { ...atm, date: "2026-10-02" }])).toEqual([["2026-09", 2], ["2026-10", 1]]);
+  });
+});
+
+describe("closingBalance — the statement's last balance, saved as a known balance", () => {
+  const lines: StatementLine[] = [
+    { ...upi, date: "2026-09-02", balancePaise: 3_000_000 },
+    { ...upi, date: "2026-11-30", direction: "credit", amountPaise: 9_000_000, balancePaise: 12_000_000 },
+    { ...atm, date: "2026-11-30", balancePaise: 11_800_000 },
+    { ...atm, date: "2026-11-30", balancePaise: null },
+  ];
+  it("takes the last line that prints a balance, at the end of its day in India", () => {
+    expect(closingBalance(lines)).toEqual({
+      day: "2026-11-30", balancePaise: 11_800_000, asOf: "2026-11-30T18:29:59.000Z", coveredFrom: "2026-09-02",
+    });
+  });
+  it("is covered only from --from on, when that is later than the first line", () => {
+    expect(closingBalance(lines, "2026-09-16")?.coveredFrom).toBe("2026-09-16");
+    expect(closingBalance(lines, "2026-08-01")?.coveredFrom).toBe("2026-09-02");
+  });
+  it("is null when no line prints a balance", () => {
+    expect(closingBalance([upi, atm])).toBeNull();
   });
 });

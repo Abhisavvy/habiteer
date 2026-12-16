@@ -1,6 +1,7 @@
 import { supabase } from "@/lib/supabase/client";
 import { matchKeys } from "@/features/money/parse";
 import type { Budget, Category, Txn } from "./derived";
+import type { KnownBalance } from "./balance";
 
 /** Payee grouping needs the whole inbox at once. 1000 is also Supabase's default cap on rows per request. */
 const INBOX_LIMIT = 1000;
@@ -42,7 +43,7 @@ function toTxn(r: Record<string, unknown>): InboxTxn {
 
 /**
  * Payments waiting to be sorted (RLS-scoped to own rows). The screen orders
- * them by payee (sortByPayee), so it loads the whole inbox rather than a page.
+ * them latest first (latestFirst), so it loads the whole inbox rather than a page.
  */
 export async function fetchInbox(): Promise<InboxTxn[]> {
   const { data, error } = await supabase
@@ -234,5 +235,38 @@ export async function updateManual(id: string, m: ManualInput): Promise<void> {
 
 export async function deleteManual(id: string): Promise<void> {
   const { error } = await supabase.rpc("fn_delete_manual_transaction", { p_id: id });
+  if (error) throw error;
+}
+
+/** The known bank balances (PLAN-balance.md), latest first. */
+export async function fetchKnownBalances(): Promise<KnownBalance[]> {
+  const { data, error } = await supabase
+    .from("account_balances")
+    .select("last4, balance_paise, as_of, source, expected_paise, covered_from")
+    .order("as_of", { ascending: false })
+    .limit(20);
+  if (error) throw error;
+  return ((data as Record<string, unknown>[]) ?? []).map((r) => ({
+    last4: r.last4 as string,
+    balancePaise: Number(r.balance_paise),
+    asOf: new Date(r.as_of as string).toISOString(),
+    source: r.source as KnownBalance["source"],
+    expectedPaise: r.expected_paise === null || r.expected_paise === undefined ? null : Number(r.expected_paise),
+    coveredFrom: (r.covered_from as string | null) ?? null,
+  }));
+}
+
+/** Saves what the bank app shows right now, with what Habiteer expected, so the difference shows. */
+export async function saveKnownBalance(b: { last4: string; balancePaise: number; expectedPaise: number | null }): Promise<void> {
+  const { data: u, error: ue } = await supabase.auth.getUser();
+  if (ue) throw ue;
+  const { error } = await supabase.from("account_balances").insert({
+    user_id: u.user!.id,
+    last4: b.last4,
+    balance_paise: b.balancePaise,
+    as_of: new Date().toISOString(),
+    source: "you",
+    expected_paise: b.expectedPaise,
+  });
   if (error) throw error;
 }

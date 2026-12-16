@@ -18,4 +18,5 @@ export const widgetDark = {
   gold: "#FFD23F",
   ember: "#FF7A4D",
   success: "#2ADBA0",
+  danger: "#FF5C7A", // not in the P2 mock; the light danger lifted to read on the dark card
 } as const;

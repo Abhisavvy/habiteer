@@ -8,7 +8,8 @@ import { fonts } from "@/constants/fonts";
 import { UndoToast } from "@/features/completions/components/UndoToast";
 import { weekStart } from "@/features/gamification/dates";
 import { today } from "@/features/trackables/today";
-import { filesWith, rulesFiledSince, sortByPayee, sortChoices } from "@/features/money/ui/derived";
+import { filesWith, rulesFiledSince, sortChoices } from "@/features/money/ui/derived";
+import { latestFirst } from "@/features/money/ui/insights";
 import type { FileResult } from "@/features/money/ui/api";
 import {
   useCategoriesQuery, useCreateCategory, useFileTransaction, useInboxQuery, useMarkTransfer, useSinceQuery, useUnfile,
@@ -20,7 +21,7 @@ type Toast = { key: number; label: string; ids: string[]; ruleKeys: string[] };
 
 /**
  * Sort the loot (PLAN-money-p1b.md). One unsorted payment at a time, the
- * payee with the most payments first: one tap files it, and "Always file …
+ * latest first (owner's ask, 16 Dec): one tap files it, and "Always file …
  * here" turns that tap into a rule for every payment from the same payee.
  * Tapping the payment opens its detail. The month's picture lives on the
  * Money tab.
@@ -43,7 +44,7 @@ export default function SortPayments() {
   const [toast, setToast] = useState<Toast | null>(null);
 
   // Biggest payee first, so each "Always" tap files the most.
-  const inbox = useMemo(() => sortByPayee(inboxQ.data ?? []), [inboxQ.data]);
+  const inbox = useMemo(() => latestFirst(inboxQ.data ?? []), [inboxQ.data]);
   const cats = catsQ.data ?? [];
   const recent = sinceQ.data ?? [];
   const current = inbox.length ? inbox[skip % inbox.length] : null;

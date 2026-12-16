@@ -4,6 +4,16 @@ import {
   type Txn, type Category,
 } from "../derived";
 
+describe("formatRupees with whole: true — dashboard totals", () => {
+  it("rounds to whole rupees, half up, keeping Indian grouping and the sign", () => {
+    expect(formatRupees(7842069, { whole: true })).toBe("₹78,421");
+    expect(formatRupees(43649, { whole: true })).toBe("₹436");
+    expect(formatRupees(43650, { whole: true })).toBe("₹437");
+    expect(formatRupees(-43650, { whole: true })).toBe("-₹437");
+    expect(formatRupees(10500000, { whole: true })).toBe("₹1,05,000");
+  });
+});
+
 describe("formatRupees", () => {
   it("groups in lakhs and crores and drops zero paise", () => {
     expect(formatRupees(13900)).toBe("₹139");

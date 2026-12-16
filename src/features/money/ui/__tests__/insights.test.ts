@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  bigPayments, classify, dailySpend, filterPayments, monthBounds, monthTotals, paceVsLastMonth, receivedByCategory, shiftMonth,
+  bigPayments, cardSpend, classify, dailySpend, filterPayments, latestFirst, monthBounds, monthTotals, paceVsLastMonth, receivedByCategory, shiftMonth,
   topPayees, type InsightTxn,
 } from "../insights";
 import type { Category } from "../derived";
@@ -91,9 +91,39 @@ describe("topPayees", () => {
 });
 
 describe("bigPayments", () => {
-  it("lists spending at or over the threshold, biggest first", () => {
-    const rows = [t({ amountPaise: 250000 }), t({ amountPaise: 199900 }), t({ amountPaise: 900000, status: "transfer" }), t({ amountPaise: 300000 })];
-    expect(bigPayments(rows, cats, 200000).map((r) => r.amountPaise)).toEqual([300000, 250000]);
+  it("lists spending at or over the threshold, latest first", () => {
+    const rows = [
+      t({ amountPaise: 300000, occurredOn: "2026-12-03" }),
+      t({ amountPaise: 199900, occurredOn: "2026-12-12" }),
+      t({ amountPaise: 900000, status: "transfer", occurredOn: "2026-12-14" }),
+      t({ amountPaise: 250000, occurredOn: "2026-12-11" }),
+    ];
+    expect(bigPayments(rows, cats, 200000).map((r) => r.amountPaise)).toEqual([250000, 300000]);
+  });
+});
+
+describe("latestFirst — every payment list reads latest first", () => {
+  it("orders by day, then by the payment's time within the day", () => {
+    const rows = [
+      t({ id: "a", occurredOn: "2026-12-15", receivedAt: "2026-12-15T09:00:00Z" }),
+      t({ id: "b", occurredOn: "2026-12-16", receivedAt: "2026-12-16T05:00:00Z" }),
+      t({ id: "c", occurredOn: "2026-12-16", source: "sms", receivedAt: "2026-12-16T12:00:00Z" }),
+      t({ id: "d", occurredOn: "2026-12-16", source: "manual", receivedAt: null, createdAt: "2026-12-16T08:00:00Z" }),
+    ];
+    expect(latestFirst(rows).map((r) => r.id)).toEqual(["c", "d", "b", "a"]);
+  });
+  it("puts a statement row last in its day, since its import time isn't when it was paid", () => {
+    const rows = [
+      t({ id: "stmt", occurredOn: "2026-12-15", source: "statement", receivedAt: "2026-12-16T13:00:00Z", createdAt: "2026-12-16T13:00:00Z" }),
+      t({ id: "alert", occurredOn: "2026-12-15", receivedAt: "2026-12-15T06:00:00Z" }),
+      t({ id: "today", occurredOn: "2026-12-16", receivedAt: "2026-12-16T04:00:00Z" }),
+    ];
+    expect(latestFirst(rows).map((r) => r.id)).toEqual(["today", "alert", "stmt"]);
+  });
+  it("leaves the rows it was given in their order", () => {
+    const rows = [t({ id: "x", occurredOn: "2026-12-01" }), t({ id: "y", occurredOn: "2026-12-02" })];
+    latestFirst(rows);
+    expect(rows.map((r) => r.id)).toEqual(["x", "y"]);
   });
 });
 
@@ -114,6 +144,16 @@ describe("filterPayments", () => {
     expect(filterPayments(rows, { instrument: "card" })).toHaveLength(1);
     expect(filterPayments(rows, { source: "manual" })).toHaveLength(1);
     expect(filterPayments(rows, {}).map((r) => r.occurredOn)).toEqual(["2026-12-05", "2026-12-05", "2026-12-02"]);
+  });
+  it("puts the latest payment of a day first, by the alert's time or else when it arrived", () => {
+    const day = [
+      t({ payeeRaw: "Sample Shop", occurredOn: "2026-12-16", receivedAt: "2026-12-16T11:25:00Z" }),
+      t({ payeeRaw: "Zomato", occurredOn: "2026-12-16", receivedAt: "2026-12-16T05:20:00Z" }),
+      t({ payeeRaw: "account *1111", occurredOn: "2026-12-16", receivedAt: null, createdAt: "2026-12-16T13:22:37Z" }),
+      t({ payeeRaw: "CRED Club", occurredOn: "2026-12-16", receivedAt: "2026-12-16T13:14:48Z" }),
+      t({ payeeRaw: "Yesterday", occurredOn: "2026-12-15", receivedAt: "2026-12-15T23:00:00Z" }),
+    ];
+    expect(filterPayments(day, {}).map((r) => r.payeeRaw)).toEqual(["account *1111", "CRED Club", "Sample Shop", "Zomato", "Yesterday"]);
   });
 });
 
@@ -156,5 +196,59 @@ describe("income", () => {
 
   it("is empty when no money came in", () => {
     expect(receivedByCategory([t({})], cats)).toEqual([]);
+  });
+});
+
+describe("cardSpend — the On your card box", () => {
+  const card = (over: Partial<InsightTxn>) => t({ instrument: "card", last4: "1111", channel: "card_upi", ...over });
+
+  it("adds up card spending only, by category, biggest first", () => {
+    const rows = [
+      card({ status: "confirmed", categoryId: "food", amountPaise: 30000 }),
+      card({ status: "confirmed", categoryId: "rent", amountPaise: 50000 }),
+      card({ status: "confirmed", categoryId: "food", amountPaise: 25000 }),
+      t({ status: "confirmed", categoryId: "food", amountPaise: 99900 }),
+    ];
+    const c = cardSpend(rows, cats);
+    expect(c.spentPaise).toBe(105000);
+    expect(c.payments).toBe(3);
+    expect(c.byCategory).toEqual([
+      { categoryId: "food", name: "Food", paise: 55000 },
+      { categoryId: "rent", name: "Rent", paise: 50000 },
+    ]);
+  });
+
+  it("counts unsorted card payments in the total and as unsorted, not under a category", () => {
+    const c = cardSpend([card({ amountPaise: 12000 }), card({ status: "confirmed", categoryId: "food" })], cats);
+    expect(c.spentPaise).toBe(22000);
+    expect(c.unsortedPaise).toBe(12000);
+    expect(c.byCategory).toEqual([{ categoryId: "food", name: "Food", paise: 10000 }]);
+  });
+
+  it("takes card refunds off their category and the total", () => {
+    const c = cardSpend(
+      [card({ status: "confirmed", categoryId: "food", amountPaise: 30000 }), card({ direction: "credit", status: "confirmed", categoryId: "food", amountPaise: 5000 })],
+      cats,
+    );
+    expect(c.spentPaise).toBe(25000);
+    expect(c.byCategory).toEqual([{ categoryId: "food", name: "Food", paise: 25000 }]);
+  });
+
+  it("leaves out transfers, payments marked not spending, savings and money received", () => {
+    const c = cardSpend(
+      [
+        card({ status: "transfer" }),
+        card({ status: "ignored" }),
+        card({ status: "confirmed", categoryId: "sip" }),
+        card({ direction: "credit", status: "confirmed", categoryId: "salary" }),
+      ],
+      cats,
+    );
+    expect(c).toMatchObject({ spentPaise: 0, unsortedPaise: 0, payments: 0, byCategory: [] });
+  });
+
+  it("names the cards used, once each", () => {
+    const c = cardSpend([card({ last4: "2222" }), card({}), card({}), card({ last4: null })], cats);
+    expect(c.cards).toEqual(["1111", "2222"]);
   });
 });

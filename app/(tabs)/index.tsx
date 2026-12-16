@@ -135,8 +135,7 @@ export default function Home() {
   const setAddHandler = useAddAction((s) => s.setHandler);
   useFocusEffect(
     useCallback(() => {
-      setAddHandler(() => setPanel({ mode: "add" }));
-      return () => setAddHandler(null);
+      return setAddHandler(() => setPanel({ mode: "add" }));
     }, [setAddHandler])
   );
 
@@ -351,7 +350,7 @@ export default function Home() {
             (PLAN-money-insights.md §2); they live here, next to the habits
             that earn the coins. */}
         {!isLoading && !error && (
-          <View style={{ flexDirection: "row", gap: 12 }}>
+          <View style={{ flexDirection: "row", gap: 12, alignItems: "flex-start" }}>
             <HardShadow style={[styles.cookCard, { flex: 1 }]} onPress={() => router.push("/rewards")} aria-label="Rewards">
               <Text style={styles.cookEmoji}>🎁</Text>
               <View style={{ flex: 1 }}>

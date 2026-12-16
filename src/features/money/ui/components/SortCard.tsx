@@ -1,11 +1,12 @@
-import { useState } from "react";
-import { Pressable, StyleSheet, Switch, Text, TextInput, View } from "react-native";
+import { useEffect, useState } from "react";
+import { Platform, Pressable, StyleSheet, Switch, Text, TextInput, View } from "react-native";
 import { HardShadow } from "@/components/HardShadow";
 import { theme } from "@/constants/theme";
 import { fonts } from "@/constants/fonts";
 import type { InboxTxn } from "../api";
 import { formatRupees, payeeLabel, type Category } from "../derived";
 import { formatWhen, paidFrom } from "../describe";
+import { sortKeyAction } from "../sortKeys";
 import { today } from "@/features/trackables/today";
 
 /**
@@ -52,6 +53,25 @@ export function SortCard({
   const canRemember = txn.payeeKey !== "";
   const incoming = txn.direction === "credit";
   const { top, rest, suggestions } = choices;
+  const web = Platform.OS === "web";
+
+  // Desktop sorting (web only): 1–4 file into the buttons below, T marks a transfer, S skips.
+  useEffect(() => {
+    if (!web || busy) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.repeat) return;
+      const el = document.activeElement as HTMLElement | null;
+      const inField = !!el && (el.tagName === "INPUT" || el.tagName === "TEXTAREA" || el.isContentEditable);
+      const action = sortKeyAction({ key: e.key, metaKey: e.metaKey, ctrlKey: e.ctrlKey, altKey: e.altKey, inField }, top.length);
+      if (!action) return;
+      e.preventDefault();
+      if (action.kind === "file") onFile(top[action.index].id, remember && canRemember);
+      else if (action.kind === "transfer") onTransfer(remember && canRemember);
+      else onSkip();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [web, busy, top, remember, canRemember, onFile, onTransfer, onSkip]);
 
   return (
     <HardShadow style={s.card}>
@@ -72,9 +92,9 @@ export function SortCard({
       </Pressable>
 
       <View style={s.grid}>
-        {top.map((c) => (
+        {top.map((c, i) => (
           <HardShadow key={c.id} style={s.catBtn} disabled={busy} onPress={() => onFile(c.id, remember && canRemember)} haptic="medium">
-            <Text style={s.catText} numberOfLines={1}>{c.name}</Text>
+            <Text style={s.catText} numberOfLines={1}>{web && i < 4 ? `${i + 1}  ${c.name}` : c.name}</Text>
           </HardShadow>
         ))}
       </View>
@@ -142,6 +162,7 @@ export function SortCard({
         </HardShadow>
       </View>
       <Text style={s.hint}>Transfer: money between you two, a card bill or an investment. It never counts as spending.</Text>
+      {web ? <Text style={s.hint}>Keys: 1–4 file into the buttons above, T is Transfer, S skips.</Text> : null}
     </HardShadow>
   );
 }

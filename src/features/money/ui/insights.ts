@@ -22,7 +22,25 @@ export type InsightTxn = Keyed & {
   channel: string;
   source: string;
   note?: string | null;
+  /** When the bank's alert was sent; orders payments within a day. */
+  receivedAt?: string | null;
+  /** When the payment reached Habiteer; the fallback when the alert has no time. */
+  createdAt?: string;
 };
+
+/** A payment's time of day for ordering: the alert's time, else when it arrived. */
+/**
+ * A payment's time of day, for ordering within its day: the alert's time, or
+ * when a manual payment was added. A statement row has none (its import time
+ * is days late), so it sorts last in its day.
+ */
+const timeOf = (t: InsightTxn): string =>
+  t.source === "statement" || t.source === "sheet" ? "" : t.source === "manual" ? t.createdAt ?? "" : t.receivedAt ?? t.createdAt ?? "";
+
+/** Latest first: newest day first, then the latest payment within a day. Returns a new array. */
+export function latestFirst<T extends InsightTxn>(rows: T[]): T[] {
+  return [...rows].sort((a, b) => b.occurredOn.localeCompare(a.occurredOn) || timeOf(b).localeCompare(timeOf(a)));
+}
 
 export type Counted = { spent: number; received: number; saved: number; unsorted: number };
 
@@ -94,6 +112,48 @@ export function receivedByCategory(rows: InsightTxn[], categories: Category[]): 
   return [...acc.values()].sort((a, b) => rank[a.kind] - rank[b.kind] || b.paise - a.paise);
 }
 
+/** The Money tab's "On your card" box: card payments only, counted like the rest of the tab. */
+export type CardSpend = {
+  /** Net card spending: unsorted debits plus spending categories, less refunds. */
+  spentPaise: number;
+  /** The part of spentPaise not sorted yet. */
+  unsortedPaise: number;
+  /** Card payments that count towards spending (or come off it, as refunds). */
+  payments: number;
+  /** Sorted card spending per spending category, net of refunds, biggest first. */
+  byCategory: { categoryId: string; name: string; paise: number }[];
+  /** Last four digits of each card seen, sorted. */
+  cards: string[];
+};
+
+/**
+ * Card payments for the "On your card" box. A card purchase keeps its real
+ * category (Food, Travel…); this is the same money seen by how it was paid,
+ * so it is never added to spending a second time. Uses classify(), so
+ * transfers, "not spending", savings and money received stay out.
+ */
+export function cardSpend(rows: InsightTxn[], categories: Category[]): CardSpend {
+  const byId = new Map(categories.map((c) => [c.id, c]));
+  const perCat = new Map<string, number>();
+  const cards = new Set<string>();
+  const out: CardSpend = { spentPaise: 0, unsortedPaise: 0, payments: 0, byCategory: [], cards: [] };
+  for (const t of rows) {
+    if (t.instrument !== "card") continue;
+    if (t.last4) cards.add(t.last4);
+    const c = classify(t, categories);
+    if (c.spent === 0) continue;
+    out.spentPaise += c.spent;
+    out.unsortedPaise += c.unsorted;
+    out.payments++;
+    if (t.status === "confirmed" && t.categoryId) perCat.set(t.categoryId, (perCat.get(t.categoryId) ?? 0) + c.spent);
+  }
+  out.byCategory = [...perCat.entries()]
+    .map(([categoryId, paise]) => ({ categoryId, name: byId.get(categoryId)?.name ?? "", paise }))
+    .sort((a, b) => b.paise - a.paise);
+  out.cards = [...cards].sort();
+  return out;
+}
+
 /** Totals for a set of payments (one month, usually). */
 export function monthTotals(rows: InsightTxn[], categories: Category[]): Counted & { payments: number } {
   const out = { spent: 0, received: 0, saved: 0, unsorted: 0, payments: rows.length };
@@ -160,11 +220,9 @@ export function topPayees(rows: InsightTxn[], categories: Category[], n: number)
     .slice(0, n);
 }
 
-/** Spending payments at or over `thresholdPaise`, biggest first. */
+/** Spending payments at or over `thresholdPaise`, latest first. */
 export function bigPayments<T extends InsightTxn>(rows: T[], categories: Category[], thresholdPaise: number): T[] {
-  return rows
-    .filter((t) => classify(t, categories).spent >= thresholdPaise)
-    .sort((a, b) => b.amountPaise - a.amountPaise);
+  return latestFirst(rows.filter((t) => classify(t, categories).spent >= thresholdPaise));
 }
 
 export type PaymentFilter = {
@@ -185,5 +243,6 @@ export function filterPayments<T extends InsightTxn>(rows: T[], f: PaymentFilter
     .filter((t) => !f.categoryId || (f.categoryId === "unsorted" ? t.status === "inbox" : t.categoryId === f.categoryId))
     .filter((t) => !f.instrument || t.instrument === f.instrument)
     .filter((t) => !f.source || t.source === f.source)
-    .sort((a, b) => b.occurredOn.localeCompare(a.occurredOn));
+    // Newest day first, and the latest payment first within a day.
+    .sort((a, b) => b.occurredOn.localeCompare(a.occurredOn) || timeOf(b).localeCompare(timeOf(a)));
 }

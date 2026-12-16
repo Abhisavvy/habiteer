@@ -5,7 +5,7 @@ import { HardShadow } from "@/components/HardShadow";
 import { theme } from "@/constants/theme";
 import { GROCERY_UNITS } from "../constants";
 import {
-  addAmounts, formatAmount, parseQuantity, rememberedMatches, stepAmount, type Grocery, type GroceryUnit,
+  addAmounts, displayName, formatAmount, parseQuantity, rememberedMatches, stepAmount, type Grocery, type GroceryUnit,
 } from "../groceries";
 import { normalizeItem } from "../pantry";
 import { r } from "./styles";
@@ -14,7 +14,8 @@ type Save = { name: string; quantity: number | null; unit: GroceryUnit | null };
 
 /**
  * Groceries (PLAN-groceries.md). Log an item once; after that it's one tap
- * on its chip and an amount, with its last unit already picked. In-stock
+ * on its chip and an amount, with its last unit already picked. Typing a
+ * letter offers every remembered item; an in-stock pick adds to its amount. In-stock
  * rows step their amount with − and +; reaching zero, or ×, marks it ran
  * out, and the item stays remembered. Long-press a remembered chip to
  * forget it.
@@ -69,7 +70,7 @@ export function Groceries({
     reset();
   };
   const forget = (g: Grocery) =>
-    Alert.alert(`Forget ${g.name}?`, "It stops showing up as a quick pick. You can always add it again.", [
+    Alert.alert(`Forget ${displayName(g.name)}?`, "It stops showing up as a quick pick. You can always add it again.", [
       { text: "Keep it", style: "cancel" },
       { text: "Forget", style: "destructive", onPress: () => onForget(g.id) },
     ]);
@@ -80,7 +81,9 @@ export function Groceries({
         <Text style={r.h2}>Add groceries</Text>
         <TextInput
           ref={inputRef}
-          style={r.input}
+          // r.input's flex: 1 is for row layouts. In this column it becomes a 0 flex-basis on the
+          // web, which beats height and squashes the box to a line; minHeight wins over the basis.
+          style={[r.input, { flex: 0, minHeight: 44 }]}
           value={name}
           onChangeText={(t) => {
             setName(t);
@@ -99,8 +102,17 @@ export function Groceries({
             <Text style={r.muted}>{name.trim() ? "You've had these" : "Ran out · tap to restock"}</Text>
             <View style={r.chipRow}>
               {remembered.map((g) => (
-                <Pressable key={g.id} style={r.chip} onPress={() => pick(g)} onLongPress={() => forget(g)} aria-label={`Restock ${g.name}`}>
-                  <Text style={r.chipText}>+ {g.name}</Text>
+                <Pressable
+                  key={g.id}
+                  style={r.chip}
+                  onPress={() => pick(g)}
+                  onLongPress={() => forget(g)}
+                  aria-label={g.inStock ? `Add more ${g.name}` : `Restock ${g.name}`}
+                >
+                  <Text style={r.chipText}>
+                    + {displayName(g.name)}
+                    {g.inStock ? <Text style={r.mono}>{`  ${formatAmount(g.quantity, g.unit) || "in stock"}`}</Text> : null}
+                  </Text>
                 </Pressable>
               ))}
             </View>
@@ -133,7 +145,7 @@ export function Groceries({
         </View>
         <HardShadow style={[r.button, (!key || badQty || busy) && r.buttonQuiet]} disabled={!key || badQty || busy} onPress={add} haptic="medium">
           <Text style={key && !badQty && !busy ? r.buttonText : r.buttonQuietText}>
-            {known?.inStock ? `Add to ${known.name}` : known ? `Restock ${known.name}` : "Add"}
+            {known?.inStock ? `Add to ${displayName(known.name)}` : known ? `Restock ${displayName(known.name)}` : "Add"}
           </Text>
         </HardShadow>
       </HardShadow>
@@ -144,7 +156,7 @@ export function Groceries({
         {stocked.map((g) => (
           <View key={g.id} style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
             <Text style={[r.body, { flex: 1 }]} numberOfLines={1}>
-              {g.name}
+              {displayName(g.name)}
               {g.quantity !== null ? <Text style={r.mono}>{`  ${formatAmount(g.quantity, g.unit)}`}</Text> : null}
             </Text>
             <Pressable

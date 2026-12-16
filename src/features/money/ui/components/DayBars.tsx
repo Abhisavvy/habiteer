@@ -24,7 +24,7 @@ export function DayBars({ days, todayIndex, onPick }: { days: number[]; todayInd
               style={s.col}
               disabled={future || paise <= 0}
               onPress={() => onPick(i)}
-              aria-label={`Day ${i + 1}: ${formatRupees(paise)}`}
+              aria-label={`Day ${i + 1}: ${formatRupees(paise, { whole: true })}`}
             >
               <View
                 style={[
@@ -43,7 +43,7 @@ export function DayBars({ days, todayIndex, onPick }: { days: number[]; todayInd
           <Text key={d} style={s.tick}>{d}</Text>
         ))}
       </View>
-      {days[peak] > 0 ? <Text style={s.tick}>Biggest day: the {ordinal(peak + 1)}, {formatRupees(days[peak])}</Text> : null}
+      {days[peak] > 0 ? <Text style={s.tick}>Biggest day: the {ordinal(peak + 1)}, {formatRupees(days[peak], { whole: true })}</Text> : null}
     </View>
   );
 }

@@ -10,6 +10,63 @@ import { checkpointPayoutTotal, completionBonus } from "@/features/goals/derived
 
 export type BudgetState = "ok" | "warn" | "over";
 
+/** What a budget covers: `categoryId`, or `instrument` 'card' (every card payment), or neither (all spending). */
+export type BudgetScope = { categoryId: string | null; instrument?: string | null };
+
+/** The overall cap: no category and no card. A card budget has no category either. */
+export function isCapBudget(b: BudgetScope): boolean {
+  return b.categoryId === null && !b.instrument;
+}
+
+/** A budget's label in lists: its category's name, "On the card", or "All spending". */
+export function budgetLabel(b: BudgetScope, categoryName: (id: string) => string): string {
+  if (b.instrument === "card") return "On the card";
+  return b.categoryId ? categoryName(b.categoryId) : "All spending";
+}
+
+/** The Money tab's Total budget card: every category budget added up. */
+export type BudgetTotals = {
+  /** Sum of the category budgets' amounts. */
+  budgetedPaise: number;
+  /** Spending in the budgeted categories (each category once). */
+  spentInPaise: number;
+  /** The month's spending that no category budget covers, unsorted included; never negative. */
+  outsidePaise: number;
+  usedPct: number;
+  pacePct: number;
+  state: BudgetState;
+  /** How many category budgets went into the total. */
+  budgets: number;
+};
+
+/**
+ * Adds up the category budgets (fn_budget_status rows) against what was spent
+ * in them, and what was spent outside any of them. The overall budget
+ * (categoryId null) stays out: the Spent card shows it, and so does a card budget,
+ * whose purchases already count in their categories. A category with two
+ * budgets counts its spending once. Null with no category budgets.
+ */
+export function budgetTotals(
+  rows: { categoryId: string | null; instrument?: string | null; amountPaise: number; spentPaise: number }[],
+  spentAllPaise: number,
+  day: number,
+  daysInMonth: number,
+): BudgetTotals | null {
+  const cat = rows.filter((r) => r.categoryId !== null);
+  if (cat.length === 0) return null;
+  const budgetedPaise = cat.reduce((sum, r) => sum + r.amountPaise, 0);
+  const seen = new Map<string, number>();
+  for (const r of cat) if (!seen.has(r.categoryId!)) seen.set(r.categoryId!, r.spentPaise);
+  const spentInPaise = [...seen.values()].reduce((sum, v) => sum + v, 0);
+  return {
+    budgetedPaise,
+    spentInPaise,
+    outsidePaise: Math.max(0, spentAllPaise - spentInPaise),
+    ...budgetPace({ spentPaise: spentInPaise, amountPaise: budgetedPaise, day, daysInMonth }),
+    budgets: cat.length,
+  };
+}
+
 /**
  * A budget's month so far. `usedPct` is spending as a share of the amount,
  * `pacePct` the share of the month gone. "warn" from BUDGET_WARN_PCT used, or
