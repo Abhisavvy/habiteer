@@ -95,8 +95,8 @@ function TabIcon({ name, active }: { name: string; active: boolean }) {
  * 52px center well the raised ember "+" sits in. The active tab reads as a
  * solid gold glyph, the rest as parchment-dim outlines. 4 tabs
  * (Today/Money/Recipes/Groups, PLAN-money-insights.md §2); Rewards and
- * weekly quests are cards on Today, the league is off for now (its screen
- * stays), and Profile lives on the Ember header tile.
+ * weekly quests are cards on Today, the league is off (its code was removed
+ * in review batch 6), and Profile lives on the Ember header tile.
  * Passed to expo-router's Tabs via the `tabBar` render prop.
  */
 export function BottomHUD({ state, navigation }: BottomTabBarProps) {

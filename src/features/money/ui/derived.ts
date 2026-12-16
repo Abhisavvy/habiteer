@@ -103,16 +103,6 @@ export function sortChoices(
   };
 }
 
-/** The categories to offer first: most used, then the rest by name. Transfer categories never appear; transfers have their own button. */
-export function topCategories(categories: Category[], txns: Txn[], n: number): Category[] {
-  const uses = new Map<string, number>();
-  for (const t of txns) if (t.categoryId) uses.set(t.categoryId, (uses.get(t.categoryId) ?? 0) + 1);
-  return categories
-    .filter((c) => c.kind !== "transfer")
-    .sort((a, b) => (uses.get(b.id) ?? 0) - (uses.get(a.id) ?? 0) || a.name.localeCompare(b.name))
-    .slice(0, n);
-}
-
 export type MonthRow = { categoryId: string; name: string; spentPaise: number; budgetPaise: number };
 
 /**
@@ -211,20 +201,3 @@ export function groupByPayee<T extends Keyed>(rows: T[]): T[][] {
   return [...groups.values()];
 }
 
-/**
- * Orders the inbox so each tap files the most: payees with the most payments
- * first (see groupByPayee). Ties between groups go to the newest payment.
- * Inside a group, the payment that files the most in one tap leads, then the
- * newest.
- */
-export function sortByPayee<T extends Keyed>(rows: T[]): T[] {
-  const newest = (ts: T[]) => ts.reduce((m, t) => (t.occurredOn > m ? t.occurredOn : m), "");
-  const byNewest = (a: T, b: T) => b.occurredOn.localeCompare(a.occurredOn);
-  return groupByPayee(rows)
-    .map((members) => {
-      const reach = new Map(members.map((t) => [t.id, filesWith(t, members)]));
-      return [...members].sort((a, b) => reach.get(b.id)! - reach.get(a.id)! || byNewest(a, b));
-    })
-    .sort((a, b) => b.length - a.length || newest(b).localeCompare(newest(a)))
-    .flat();
-}

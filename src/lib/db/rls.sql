@@ -49,7 +49,7 @@ create or replace function public.handle_new_user()
 returns trigger
 language plpgsql
 security definer
-set search_path = public, pg_catalog
+set search_path = pg_catalog, public, pg_temp
 as $$
 begin
   insert into public.profiles (id, display_name, avatar)
@@ -88,7 +88,7 @@ create or replace function public.caller_level()
 returns int
 language sql
 stable
-set search_path = public, pg_catalog
+set search_path = pg_catalog, public, pg_temp
 as $$
   select level from level_info(
     (select coalesce(sum(xp_earned), 0)::int from completions where user_id = auth.uid())
@@ -106,7 +106,7 @@ returns setof uuid
 language sql
 security definer
 stable
-set search_path = public, pg_catalog
+set search_path = pg_catalog, public, pg_temp
 as $$
   select group_id from group_members where user_id = auth.uid();
 $$;
@@ -146,7 +146,7 @@ create or replace function public.handle_new_group()
 returns trigger
 language plpgsql
 security definer
-set search_path = public, pg_catalog
+set search_path = pg_catalog, public, pg_temp
 as $$
 begin
   insert into group_members (group_id, user_id) values (new.id, new.created_by)

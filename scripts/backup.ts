@@ -21,6 +21,8 @@ const c = new Client({ connectionString: process.env.DATABASE_URL });
 (async () => {
   if (!process.env.DATABASE_URL) throw new Error("DATABASE_URL not set (put it in .env)");
   await c.connect();
+  // One repeatable-read, read-only transaction: every table is read at the same moment (review batch 6).
+  await c.query("begin isolation level repeatable read read only");
 
   const tables: string[] = (
     await c.query(`select tablename from pg_tables where schemaname = 'public' order by tablename`)
@@ -52,6 +54,8 @@ const c = new Client({ connectionString: process.env.DATABASE_URL });
   } catch {
     /* ignore if not readable */
   }
+
+  await c.query("commit");
 
   mkdirSync("backups", { recursive: true });
   const stamp = (await c.query(`select to_char(now(), 'YYYYMMDD"T"HH24MISS') s`)).rows[0].s;

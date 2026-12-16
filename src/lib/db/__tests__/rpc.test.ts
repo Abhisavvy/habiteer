@@ -421,7 +421,7 @@ describe("ownership / RLS", () => {
       process.env.EXPO_PUBLIC_SUPABASE_URL!,
       process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY!
     );
-    const { error: signUpErr } = await otherClient.auth.signUp({ email: otherEmail, password: "OtherUser!2026" });
+    const { error: signUpErr } = await otherClient.auth.signUp({ email: otherEmail, password: process.env.TEST_OTHER_PASSWORD ?? "" });
     expect(signUpErr).toBeNull();
     const { data: userData } = await otherClient.auth.getUser();
     const { data: otherTrackable, error: insertErr } = await otherClient

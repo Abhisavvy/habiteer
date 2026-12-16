@@ -208,7 +208,7 @@ export async function seedXp(amount: number): Promise<{ trackableId: string; cle
   return { trackableId: t.id, cleanup: () => cleanupTrackable(t.id) };
 }
 
-const OTHER_USER_PASSWORD = "OtherUser!2026Habiteer";
+const OTHER_USER_PASSWORD = process.env.TEST_OTHER_PASSWORD ?? ""; // was committed; now from the env (review batch 6)
 // Sequential per test-run so simultaneous "other users" (e.g. 4 league rivals)
 // are distinct, while the emails are STABLE across runs — so we sign in and
 // reuse the same handful of accounts forever instead of signing up a fresh

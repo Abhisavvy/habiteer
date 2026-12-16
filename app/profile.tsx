@@ -195,8 +195,8 @@ export default function Profile() {
           <Text style={styles.linkText}>🎨 Cosmetics</Text>
           <Text style={styles.linkArrow}>›</Text>
         </HardShadow>
-        {/* The League is off for now (owner, 16 Dec). Its screen, /leaderboard,
-            and its data stay; put its link back here to bring it back. */}
+        {/* League is off (owner, 16 Dec). Its code was removed in review batch 6;
+            its rows stay in league_standings, and git history has the screen. */}
 
         <HardShadow style={styles.settingsCard}>
           <View style={styles.settingRow}>

@@ -1,7 +1,8 @@
 import { addDays, type ISODate } from "@/features/gamification/dates";
 
-/** PostgREST returns at most this many rows per request. */
-export const PAGE_ROWS = 1000;
+import { PAGE_ROWS } from "@/lib/query/limits";
+
+export { PAGE_ROWS };
 
 /**
  * How far back completions are loaded. Covers a year of streaks plus the

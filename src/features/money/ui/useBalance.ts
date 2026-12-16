@@ -1,9 +1,10 @@
 import { useKnownBalancesQuery, useRangeQuery } from "./useMoney";
 import { balanceAt, dayBefore, endOfDayIST, istDay, lastDayOf, moneyToday, monthEnds, settledBalance } from "./balance";
 import { shiftMonth } from "./insights";
+import { PAGE_ROWS } from "@/lib/query/limits";
 
 /** fetchRange's row cap: a range that hits it may be missing older payments. */
-const RANGE_CAP = 1000;
+const RANGE_CAP = PAGE_ROWS;
 
 /**
  * The bank balance (PLAN-balance.md), read from the same payments the Money

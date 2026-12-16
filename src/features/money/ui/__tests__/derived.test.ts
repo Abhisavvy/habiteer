@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import {
-  formatRupees, payeeLabel, topCategories, monthSummary, rulesFiledSince, sortByPayee, filesWith, categoriesFor, sortChoices,
+  formatRupees, payeeLabel, monthSummary, rulesFiledSince, filesWith, categoriesFor, sortChoices,
   type Txn, type Category,
 } from "../derived";
 
@@ -44,14 +44,6 @@ const txn = (over: Partial<Txn>): Txn => ({
   status: "confirmed", categoryId: null, filedBy: null, filedAt: null, createdAt: "2026-12-10T10:00:00Z", source: "email", ...over,
 });
 
-describe("topCategories", () => {
-  const cats = [cat("a", "Bills"), cat("b", "Food"), cat("c", "Fun"), cat("d", "Rent", "fixed"), cat("e", "Travel"), cat("t", "Card bill", "transfer")];
-  it("puts the most-used first and fills up by name, never offering a transfer category", () => {
-    const txns = [txn({ categoryId: "c" }), txn({ categoryId: "c" }), txn({ categoryId: "b" })];
-    expect(topCategories(cats, txns, 4).map((c) => c.name)).toEqual(["Fun", "Food", "Bills", "Rent"]);
-  });
-});
-
 describe("monthSummary", () => {
   const cats = [cat("f", "Food"), cat("r", "Rent", "fixed"), cat("s", "SIP", "saving")];
   const budgets = [{ categoryId: "f", amountPaise: 1000000 }, { categoryId: "r", amountPaise: 2000000 }];
@@ -93,49 +85,6 @@ describe("rulesFiledSince", () => {
 describe("payeeLabel — masked UPI ID with a name", () => {
   it("shows the name first and the masked ID as detail", () => {
     expect(payeeLabel("******7731@ybl (SAMPLE SHOP)")).toEqual({ name: "SAMPLE SHOP", detail: "******7731@ybl" });
-  });
-});
-
-describe("sortByPayee — the sort screen shows the payee with the most payments first", () => {
-  type K = { id: string; occurredOn: string; payeeKey: string; matchKeys?: string[] };
-  const k = (id: string, occurredOn: string, matchKeys: string[]): K => ({ id, occurredOn, payeeKey: matchKeys[0] ?? "", matchKeys });
-
-  it("groups payments that share any key, through other payments, and puts the biggest group first", () => {
-    const rows = [
-      k("solo", "2026-12-15", ["vpa:solo@ybl"]),
-      k("card", "2026-12-01", ["mask:6:1x2y@fbpe"]),
-      k("acct", "2026-11-20", ["vpa:pharma1x2y@fbpe", "mask:6:1x2y@fbpe", "name:sample pharma"]),
-      k("qr2", "2026-11-02", ["vpa:pharma.2@okaxis", "name:sample pharma"]),
-    ];
-    expect(sortByPayee(rows).map((r) => r.id)).toEqual(["acct", "card", "qr2", "solo"]);
-  });
-
-  it("leads each group with the payment that files the most in one tap, then the newest", () => {
-    const rows = [
-      k("old-wide", "2026-10-01", ["vpa:a@ybl", "name:shop a"]),
-      k("new-narrow", "2026-12-01", ["vpa:a2@ybl", "name:shop a"]),
-      k("newest", "2026-12-05", ["vpa:a@ybl"]),
-    ];
-    // old-wide shares a key with both others; each of the others shares with one.
-    expect(sortByPayee(rows).map((r) => r.id)).toEqual(["old-wide", "newest", "new-narrow"]);
-  });
-
-  it("breaks a tie between groups by the newest payment in each", () => {
-    const rows = [
-      k("b1", "2026-11-01", ["vpa:b@ybl"]), k("b2", "2026-11-02", ["vpa:b@ybl"]),
-      k("c1", "2026-12-01", ["vpa:c@ybl"]), k("c2", "2026-10-01", ["vpa:c@ybl"]),
-    ];
-    expect(sortByPayee(rows).map((r) => r.id)).toEqual(["c1", "c2", "b2", "b1"]);
-  });
-
-  it("uses the payee key when a payment has no identity keys, and keeps keyless payments apart", () => {
-    const rows = [
-      { id: "x1", occurredOn: "2026-12-01", payeeKey: "vpa:x@ybl" },
-      { id: "x2", occurredOn: "2026-12-02", payeeKey: "vpa:x@ybl", matchKeys: [] },
-      { id: "e1", occurredOn: "2026-12-03", payeeKey: "" },
-      { id: "e2", occurredOn: "2026-12-04", payeeKey: "" },
-    ];
-    expect(sortByPayee(rows).map((r) => r.id)).toEqual(["x2", "x1", "e2", "e1"]);
   });
 });
 

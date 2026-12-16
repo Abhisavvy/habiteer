@@ -9,7 +9,7 @@ create or replace function public.current_app_date()
 returns date
 language sql
 stable
-set search_path = public, pg_catalog
+set search_path = pg_catalog, public, pg_temp
 as $$
   select (now() at time zone 'utc')::date;
 $$;
@@ -40,7 +40,7 @@ create or replace function public.period_end(p_start date, p_period text)
 returns date
 language sql
 immutable
-set search_path = public, pg_catalog
+set search_path = pg_catalog, public, pg_temp
 as $$
   select case p_period
     when 'week' then p_start + 7
@@ -52,7 +52,7 @@ create or replace function public.prev_period_start(p_start date, p_period text)
 returns date
 language sql
 immutable
-set search_path = public, pg_catalog
+set search_path = pg_catalog, public, pg_temp
 as $$
   select case p_period
     when 'week' then p_start - 7
@@ -70,7 +70,7 @@ create or replace function public.day_gap_bridgeable(p_trackable trackables, p_f
 returns boolean
 language plpgsql
 stable
-set search_path = public, pg_catalog
+set search_path = pg_catalog, public, pg_temp
 as $$
 declare
   v_day date := p_from;
@@ -99,7 +99,7 @@ create or replace function public.period_gap_bridgeable(p_trackable trackables, 
 returns boolean
 language plpgsql
 stable
-set search_path = public, pg_catalog
+set search_path = pg_catalog, public, pg_temp
 as $$
 declare
   v_start date := p_from;
@@ -131,7 +131,7 @@ returns jsonb
 language plpgsql
 volatile
 security definer
-set search_path = public, pg_catalog
+set search_path = pg_catalog, public, pg_temp
 as $$
 declare
   v_trackable   trackables;
@@ -352,7 +352,7 @@ returns jsonb
 language plpgsql
 volatile
 security definer
-set search_path = public, pg_catalog
+set search_path = pg_catalog, public, pg_temp
 as $$
 declare
   v_trackable  trackables;
@@ -410,7 +410,7 @@ returns jsonb
 language plpgsql
 volatile
 security definer
-set search_path = public, pg_catalog
+set search_path = pg_catalog, public, pg_temp
 as $$
 declare
   v_reward  rewards;
@@ -473,7 +473,7 @@ create or replace function public.fn_join_group(p_code text)
 returns jsonb
 language plpgsql
 security definer
-set search_path = public, pg_catalog
+set search_path = pg_catalog, public, pg_temp
 as $$
 declare
   v_group groups;
@@ -495,7 +495,7 @@ returns jsonb
 language plpgsql
 volatile
 security definer
-set search_path = public, pg_catalog
+set search_path = pg_catalog, public, pg_temp
 as $$
 declare
   v_reward             rewards;
@@ -562,6 +562,10 @@ $$;
 -- user's weekly XP for the League board, which is off. league_standings and
 -- the league_* constants stay, so League can return without losing its rows.
 drop function if exists public.fn_sync_league();
+-- Its constant functions went with the League code (review batch 6).
+drop function if exists public.league_tiers();
+drop function if exists public.league_promote_top();
+drop function if exists public.league_relegate_bottom();
 
 -- v3 Gap #3: group shared-streak activity feed.
 -- Returns the days each member of a group logged >=1 completion since p_since.
@@ -575,7 +579,7 @@ returns table(user_id uuid, day date)
 language plpgsql
 stable
 security definer
-set search_path = public, pg_catalog
+set search_path = pg_catalog, public, pg_temp
 as $$
 begin
   if not exists (
@@ -604,7 +608,7 @@ returns jsonb
 language plpgsql
 volatile
 security definer
-set search_path = public, pg_catalog
+set search_path = pg_catalog, public, pg_temp
 as $$
 declare
   v_metric   text := quest_metric(p_quest_id);
@@ -682,7 +686,7 @@ returns jsonb
 language plpgsql
 volatile
 security definer
-set search_path = public, pg_catalog
+set search_path = pg_catalog, public, pg_temp
 as $$
 declare
   v_trackable trackables;
@@ -759,7 +763,7 @@ returns jsonb
 language plpgsql
 volatile
 security definer
-set search_path = public, pg_catalog
+set search_path = pg_catalog, public, pg_temp
 as $$
 declare
   v_goal      goals;
@@ -853,7 +857,7 @@ returns jsonb
 language plpgsql
 volatile
 security definer
-set search_path = public, pg_catalog
+set search_path = pg_catalog, public, pg_temp
 as $$
 declare
   v_goal     goals;
@@ -941,7 +945,7 @@ returns jsonb
 language plpgsql
 volatile
 security definer
-set search_path = public, pg_catalog
+set search_path = pg_catalog, public, pg_temp
 as $$
 declare
   v_goal     goals;
@@ -1006,7 +1010,7 @@ create or replace function public.fn_wallet()
 returns jsonb
 language sql
 stable
-set search_path = public, pg_catalog
+set search_path = pg_catalog, public, pg_temp
 as $$
   select jsonb_build_object(
     'coins', (select coalesce(sum(delta), 0) from coin_ledger where user_id = auth.uid()),
@@ -1041,7 +1045,7 @@ create or replace function public.fn_issue_ingest_token(p_label text)
 returns text
 language plpgsql
 security definer
-set search_path = public, pg_catalog
+set search_path = pg_catalog, public, pg_temp
 as $$
 declare
   v_label  text := trim(coalesce(p_label, ''));
@@ -1074,7 +1078,7 @@ returns table (id uuid, label text, created_at timestamptz, last_used_at timesta
 language sql
 stable
 security definer
-set search_path = public, pg_catalog
+set search_path = pg_catalog, public, pg_temp
 as $$
   select t.id, t.label, t.created_at, t.last_used_at, t.revoked_at
     from ingest_tokens t
@@ -1086,7 +1090,7 @@ create or replace function public.fn_revoke_ingest_token(p_id uuid)
 returns void
 language plpgsql
 security definer
-set search_path = public, pg_catalog
+set search_path = pg_catalog, public, pg_temp
 as $$
 begin
   update ingest_tokens set revoked_at = now()
@@ -1107,7 +1111,7 @@ create or replace function public.fn_money_retention_sweep()
 returns void
 language plpgsql
 security definer
-set search_path = public, pg_catalog
+set search_path = pg_catalog, public, pg_temp
 as $$
 begin
   delete from unparsed_messages where expires_at < now();
@@ -1126,7 +1130,7 @@ create or replace function public.fn_ingest_touch(p_token_hash text, p_limit_per
 returns jsonb
 language plpgsql
 security definer
-set search_path = public, pg_catalog
+set search_path = pg_catalog, public, pg_temp
 as $$
 declare
   v_tok ingest_tokens;
@@ -1208,7 +1212,7 @@ returns jsonb
 language plpgsql
 volatile
 security definer
-set search_path = public
+set search_path = pg_catalog, public, pg_temp
 as $$
 declare
   v_uid     uuid := auth.uid();
@@ -1268,7 +1272,7 @@ returns jsonb
 language plpgsql
 volatile
 security definer
-set search_path = public
+set search_path = pg_catalog, public, pg_temp
 as $$
 declare
   v_uid     uuid := auth.uid();
@@ -1327,7 +1331,7 @@ returns int
 language plpgsql
 volatile
 security definer
-set search_path = public
+set search_path = pg_catalog, public, pg_temp
 as $$
 declare
   v_uid uuid := auth.uid();
@@ -1369,7 +1373,7 @@ returns jsonb
 language plpgsql
 stable
 security definer
-set search_path = public
+set search_path = pg_catalog, public, pg_temp
 as $$
 declare
   v_uid  uuid := auth.uid();
@@ -1408,7 +1412,7 @@ returns void
 language plpgsql
 volatile
 security definer
-set search_path = public
+set search_path = pg_catalog, public, pg_temp
 as $$
 declare
   v_uid  uuid := auth.uid();
@@ -1428,7 +1432,7 @@ returns jsonb
 language plpgsql
 volatile
 security definer
-set search_path = public
+set search_path = pg_catalog, public, pg_temp
 as $$
 declare
   v_uid  uuid := auth.uid();
@@ -1451,7 +1455,7 @@ returns void
 language plpgsql
 stable
 security definer
-set search_path = public
+set search_path = pg_catalog, public, pg_temp
 as $$
 declare
   v_kind text;
@@ -1491,7 +1495,7 @@ returns uuid
 language plpgsql
 volatile
 security definer
-set search_path = public
+set search_path = pg_catalog, public, pg_temp
 as $$
 declare
   v_uid  uuid := auth.uid();
@@ -1521,7 +1525,7 @@ returns void
 language plpgsql
 volatile
 security definer
-set search_path = public
+set search_path = pg_catalog, public, pg_temp
 as $$
 declare
   v_uid  uuid := auth.uid();
@@ -1548,7 +1552,7 @@ returns void
 language plpgsql
 volatile
 security definer
-set search_path = public
+set search_path = pg_catalog, public, pg_temp
 as $$
 declare
   v_uid uuid := auth.uid();
@@ -1591,7 +1595,7 @@ returns bigint
 language sql
 stable
 security definer
-set search_path = public
+set search_path = pg_catalog, public, pg_temp
 as $$
   select coalesce(sum(
     case
@@ -1612,7 +1616,7 @@ create or replace function public.money_today()
 returns date
 language sql
 stable
-set search_path = public, pg_catalog
+set search_path = pg_catalog, public, pg_temp
 as $$
   select (now() at time zone 'Asia/Kolkata')::date;
 $$;
@@ -1623,7 +1627,7 @@ returns jsonb
 language plpgsql
 stable
 security definer
-set search_path = public
+set search_path = pg_catalog, public, pg_temp
 as $$
 declare
   v_uid   uuid := auth.uid();
@@ -1649,7 +1653,7 @@ returns jsonb
 language plpgsql
 volatile
 security definer
-set search_path = public
+set search_path = pg_catalog, public, pg_temp
 as $$
 declare
   v_uid     uuid := auth.uid();
@@ -1699,7 +1703,7 @@ returns jsonb
 language plpgsql
 volatile
 security definer
-set search_path = public
+set search_path = pg_catalog, public, pg_temp
 as $$
 declare
   v_uid     uuid := auth.uid();
@@ -1788,7 +1792,7 @@ returns jsonb
 language plpgsql
 volatile
 security definer
-set search_path = public
+set search_path = pg_catalog, public, pg_temp
 as $$
 declare
   v_uid      uuid := auth.uid();
@@ -1833,7 +1837,7 @@ returns boolean
 language plpgsql
 volatile
 security definer
-set search_path = public
+set search_path = pg_catalog, public, pg_temp
 as $$
 declare
   v_uid uuid := auth.uid();
@@ -1871,7 +1875,7 @@ returns boolean
 language plpgsql
 volatile
 security definer
-set search_path = public
+set search_path = pg_catalog, public, pg_temp
 as $$
 declare
   v_day   date := (now() at time zone 'Asia/Kolkata')::date;
@@ -1891,3 +1895,22 @@ $$;
 
 revoke execute on function public.fn_recipe_take_call(uuid, int) from public, anon, authenticated;
 grant execute on function public.fn_recipe_take_call(uuid, int) to service_role;
+
+-- Review batch 6: function hardening. Postgres grants EXECUTE to PUBLIC by
+-- default, and Supabase adds anon, so every fn_* here was callable with the
+-- public key; each one then relied on its own auth.uid() check. Revoke it
+-- from public and anon on every fn_*; the explicit grants above keep the app
+-- (authenticated) and the edge functions (service_role) working. Runs on
+-- every apply, so a new function can't slip through.
+do $$
+declare
+  f regprocedure;
+begin
+  for f in
+    select p.oid::regprocedure from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'public' and p.proname like 'fn\_%'
+  loop
+    execute format('revoke execute on function %s from public, anon', f);
+  end loop;
+end
+$$;
