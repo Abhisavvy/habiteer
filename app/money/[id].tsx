@@ -6,9 +6,9 @@ import { BackButton } from "@/components/BackButton";
 import { theme } from "@/constants/theme";
 import { fonts } from "@/constants/fonts";
 import { UndoToast } from "@/features/completions/components/UndoToast";
-import { today } from "@/features/trackables/today";
+import { moneyToday } from "@/features/money/ui/balance";
 import type { InboxTxn } from "@/features/money/ui/api";
-import { categoriesFor, formatRupees, payeeLabel } from "@/features/money/ui/derived";
+import { categoriesFor, formatRupees, payeeLabel, rememberByDefault } from "@/features/money/ui/derived";
 import { formatDay, formatWhen, paidFrom, sourceLabel } from "@/features/money/ui/describe";
 import {
   useCategoriesQuery, useDeleteManual, useFileTransaction, useIgnoreTransaction, useMarkTransfer, usePayeeHistoryQuery,
@@ -30,7 +30,7 @@ type Prev = Pick<InboxTxn, "status" | "categoryId">;
  */
 export default function PaymentDetail() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  const todayStr = today();
+  const todayStr = moneyToday();
   const txnQ = useTransactionQuery(id);
   const histQ = usePayeeHistoryQuery(id);
   const catsQ = useCategoriesQuery();
@@ -44,11 +44,15 @@ export default function PaymentDetail() {
   const t = txnQ.data;
   // Income only for money coming in, and first; transfers have their own button.
   const cats = t ? categoriesFor(t.direction, catsQ.data ?? []) : [];
-  const [remember, setRemember] = useState(true);
+  const [remember, setRemember] = useState(false);
   const [note, setNote] = useState("");
   const [showRaw, setShowRaw] = useState(false);
   const [toast, setToast] = useState<Toast | null>(null);
   useEffect(() => setNote(t?.note ?? ""), [t?.note]);
+  // Set once the payment loads (and again if it moves in or out of the inbox).
+  useEffect(() => {
+    if (t) setRemember(rememberByDefault(t.status));
+  }, [t?.status]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (txnQ.isLoading) return <View style={m.root}><ActivityIndicator style={{ marginTop: 80 }} /></View>;
   if (!t) {

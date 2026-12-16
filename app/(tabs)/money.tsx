@@ -6,7 +6,6 @@ import { useQueryClient } from "@tanstack/react-query";
 import { HardShadow } from "@/components/HardShadow";
 import { theme } from "@/constants/theme";
 import { useAddAction } from "@/features/navigation/addAction";
-import { today } from "@/features/trackables/today";
 import { formatRupees, monthSummary } from "@/features/money/ui/derived";
 import { formatMonth } from "@/features/money/ui/describe";
 import {
@@ -18,7 +17,7 @@ import { useBankBalance } from "@/features/money/ui/useBalance";
 import { distinctColors, shares, spendParts } from "@/features/money/ui/shares";
 import { useMoneyUnit } from "@/features/money/ui/viewStore";
 import { UnitToggle } from "@/features/money/ui/components/UnitToggle";
-import { asOfLabel } from "@/features/money/ui/balance";
+import { asOfLabel, moneyToday } from "@/features/money/ui/balance";
 import { useBudgetStatusQuery } from "@/features/money/goals/useMoneyGoals";
 import { useMarkInboxClear } from "@/features/quests/useQuests";
 import { MonthSwitcher } from "@/features/money/ui/components/MonthSwitcher";
@@ -42,7 +41,7 @@ const rupees = (paise: number) => formatRupees(paise, { whole: true });
 const MUTED_INK = "rgba(36,27,51,0.55)";
 
 export default function MoneyTab() {
-  const todayStr = today();
+  const todayStr = moneyToday();
   const thisMonth = todayStr.slice(0, 7);
   const [month, setMonth] = useState(thisMonth);
   const b = monthBounds(month);
@@ -165,7 +164,7 @@ export default function MoneyTab() {
 
         {rowsQ.isLoading || catsQ.isLoading ? (
           <ActivityIndicator style={{ marginTop: 20 }} />
-        ) : rowsQ.error ? (
+        ) : rowsQ.error || catsQ.error ? (
           <Text style={m.error}>Couldn't load {formatMonth(month)}. Pull to retry.</Text>
         ) : (
           <>

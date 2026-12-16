@@ -4,7 +4,7 @@ import { router, useLocalSearchParams } from "expo-router";
 import { HardShadow } from "@/components/HardShadow";
 import { BackButton } from "@/components/BackButton";
 import { theme } from "@/constants/theme";
-import { today } from "@/features/trackables/today";
+import { moneyToday } from "@/features/money/ui/balance";
 import { formatRupees } from "@/features/money/ui/derived";
 import { formatMonth } from "@/features/money/ui/describe";
 import { monthBounds, receivedByCategory } from "@/features/money/ui/insights";
@@ -27,7 +27,7 @@ const OTHER = "#9A93A8";
  */
 export default function EarnScreen() {
   const params = useLocalSearchParams<{ month?: string }>();
-  const thisMonth = today().slice(0, 7);
+  const thisMonth = moneyToday().slice(0, 7);
   const [month, setMonth] = useState(params.month && params.month <= thisMonth ? params.month : thisMonth);
   const b = monthBounds(month);
   const rowsQ = useRangeQuery(b.start, b.end);
@@ -69,8 +69,8 @@ export default function EarnScreen() {
           <MonthSwitcher month={month} latest={thisMonth} onChange={setMonth} />
         </View>
         {rowsQ.isLoading || catsQ.isLoading ? <ActivityIndicator style={{ marginTop: 20 }} /> : null}
-        {rowsQ.error ? <Text style={m.error}>Couldn't load {formatMonth(month)}. Go back and try again.</Text> : null}
-        {!rowsQ.isLoading && !rowsQ.error ? (
+        {rowsQ.error || catsQ.error ? <Text style={m.error}>Couldn't load {formatMonth(month)}. Go back and try again.</Text> : null}
+        {!rowsQ.isLoading && !catsQ.isLoading && !rowsQ.error && !catsQ.error ? (
           <HardShadow style={m.card}>
             <View style={m.row}>
               <View>

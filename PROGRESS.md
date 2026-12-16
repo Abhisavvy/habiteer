@@ -3599,3 +3599,16 @@ From the code review (Claude Doc "Habiteer code review", batch 1). Owner's GO 20
 ### Open
 - **Sign-ups stay on** (owner's call, 16 Dec). A stranger who signs up sees only their own rows and can no longer mint forwarder tokens. What remains open to them is the recipe function's Gemini calls and database space.
 - One old pledge (August) started 9 days before it was made. It banked 2 checkpoints. It was left as it is.
+
+## Review batch 2: money correctness (16 Dec, night)
+
+From the code review, batch 2. App only; no database change.
+
+- **India's day for money.** `moneyToday()` sits beside `istDay` in `balance.ts`. Every money screen, the budget and saving screens, and both money-widget paths use it. Before, from midnight to 5:30 am they showed yesterday, on the 1st they showed last month, and a cash payment added at 1 am defaulted to yesterday. Habits keep the UTC `today()`. Goals uses both: India's day for money goals, UTC for habit pledges. A test fails if a money file imports the UTC `today()` again.
+- **Budgets refresh after a sort.** `isPaymentQuery` (tested) adds every `moneyGoal…` query to what a payment change refreshes. The server's budget, pledge and savings figures, and the Budget watch widget built from them, now update after each sort.
+- **No bank balance until payments load.** `settledBalance` (tested) returns nothing while the payments since the known balance load, or after they fail. The Money card and "My bank shows this" wait for it, and month ends wait too.
+- **Re-filing keeps the payee rule.** "Remember for this payee" is now on only for a payment still in the inbox (`rememberByDefault`, tested). Re-filing a sorted payment no longer moves the rule by default.
+- **Categories must load.** The Money tab, Spending, Money in, All payments and Sort wait for categories and show an error if they fail. Before, a failed fetch counted every sorted payment as nothing.
+
+### Verification
+- 23 new unit tests, red first. 700 pass, tsc clean.

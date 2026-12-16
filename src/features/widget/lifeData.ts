@@ -1,5 +1,5 @@
 import { supabase } from "@/lib/supabase/client";
-import { today as todayIST } from "@/features/trackables/today";
+import { moneyToday } from "@/features/money/ui/balance";
 import { fetchCategories, fetchInboxCount, fetchRange } from "@/features/money/ui/api";
 import { monthBounds, shiftMonth } from "@/features/money/ui/insights";
 import { fetchBudgetStatus } from "@/features/money/goals/api";
@@ -22,7 +22,7 @@ export async function refreshLifeSnapshots(now: string): Promise<{ money: MoneyW
   // Mark the fetch first, so the other widgets updating at the same moment don't fetch too.
   await saveLifeFetchedAt(now);
 
-  const today = todayIST();
+  const today = moneyToday();
   const month = today.slice(0, 7);
   const b = monthBounds(month);
   const pb = monthBounds(shiftMonth(month, -1));

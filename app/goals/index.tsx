@@ -13,6 +13,7 @@ import { goalStatus } from "@/features/goals/derived";
 import { useTrackablesQuery } from "@/features/trackables/useTrackables";
 import { titleFor } from "@/features/cosmetics/catalog";
 import { today } from "@/features/trackables/today";
+import { moneyToday } from "@/features/money/ui/balance";
 import { formatRupees } from "@/features/money/ui/derived";
 import { formatDay, formatMonth } from "@/features/money/ui/describe";
 import { monthBounds } from "@/features/money/ui/insights";
@@ -35,7 +36,9 @@ const STATE_COLOR: Record<BudgetState, string> = { ok: theme.color.success, warn
  * the league), so payouts and titles land here.
  */
 export default function Goals() {
-  const todayStr = today();
+  // Two days: money goals run on India's day, habit pledges on the UTC day their completions use.
+  const todayStr = moneyToday();
+  const habitToday = today();
   const month = todayStr.slice(0, 7);
   const b = monthBounds(month);
   const day = Number(todayStr.slice(8, 10));
@@ -166,7 +169,7 @@ export default function Goals() {
             <Text style={m.h2}>Habit pledges</Text>
             {habitPledges.map((g) => {
               const t = trackablesQ.data?.find((x) => x.id === g.trackableId);
-              const st = goalStatus(g, completionsQ.data ?? [], todayStr);
+              const st = goalStatus(g, completionsQ.data ?? [], habitToday);
               return (
                 <HardShadow key={g.id} style={m.card} onPress={() => router.push("/(tabs)")}>
                   <View style={m.row}>
@@ -174,7 +177,7 @@ export default function Goals() {
                     <Text style={m.amount}>{st.progress} / {g.targetCount}</Text>
                   </View>
                   <Text style={m.muted}>
-                    🪙 {g.stakedCoins} staked · ends {formatDay(g.endsOn, todayStr)} · {st.onPace ? "on pace" : "behind pace"}
+                    🪙 {g.stakedCoins} staked · ends {formatDay(g.endsOn, habitToday)} · {st.onPace ? "on pace" : "behind pace"}
                   </Text>
                 </HardShadow>
               );

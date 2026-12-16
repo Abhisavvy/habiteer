@@ -1,5 +1,5 @@
 import { useKnownBalancesQuery, useRangeQuery } from "./useMoney";
-import { accountBalance, balanceAt, dayBefore, endOfDayIST, istDay, lastDayOf, monthEnds } from "./balance";
+import { balanceAt, dayBefore, endOfDayIST, istDay, lastDayOf, moneyToday, monthEnds, settledBalance } from "./balance";
 import { shiftMonth } from "./insights";
 
 /** fetchRange's row cap: a range that hits it may be missing older payments. */
@@ -15,7 +15,7 @@ export function useBankBalance(opts: { month?: string; history?: number } = {}) 
   const knownQ = useKnownBalancesQuery();
   const knowns = knownQ.data ?? [];
   const latest = knowns[0] ?? null;
-  const todayIST = istDay(new Date().toISOString());
+  const todayIST = moneyToday();
   const thisMonth = todayIST.slice(0, 7);
   // Only months a known balance can reach (forward from it, or back to its
   // covered day), so the fetch stays small as months pass.
@@ -36,10 +36,11 @@ export function useBankBalance(opts: { month?: string; history?: number } = {}) 
   }
   const rowsQ = useRangeQuery(from, todayIST);
   const rows = rowsQ.data ?? [];
-  const complete = rows.length < RANGE_CAP;
+  // Month ends need every payment loaded too: until then, and after an error, there is no figure.
+  const complete = rowsQ.isSuccess && rows.length < RANGE_CAP;
 
   return {
-    balance: accountBalance(latest, rows),
+    balance: settledBalance(latest, rowsQ.data, rowsQ.isSuccess),
     monthEnd: pastMonth && complete ? balanceAt(knowns, rows, endOfDayIST(lastDayOf(pastMonth))) : null,
     monthEnds: complete ? monthEnds(knowns, rows, months) : [],
     history: knowns,

@@ -4,18 +4,16 @@ import {
   fetchKnownBalances, fetchRange, fetchSince, fetchTransaction, fileTransaction, ignoreTransaction, markTransfer, saveKnownBalance, setNote,
   unfileTransactions, updateManual, type ManualInput,
 } from "./api";
+import { isPaymentQuery } from "./queryKeys";
 
 const KEYS = {
   inbox: ["moneyInbox"], count: ["moneyInboxCount"], since: ["moneySince"], cats: ["moneyCategories"], budgets: ["moneyBudgets"],
   range: ["moneyRange"], txn: ["moneyTxn"], history: ["moneyHistory"], balances: ["moneyBalances"],
 };
-/** Queries a payment change can affect. Categories and budgets do not change with payments. */
-const PAYMENT_KEYS = new Set(["moneyInbox", "moneyInboxCount", "moneySince", "moneyRange", "moneyTxn", "moneyHistory"]);
-
-/** Everything that changes when a payment is filed, edited, added or removed. */
+/** Everything that changes when a payment is filed, edited, added or removed, budget and goal figures included. */
 function useInvalidateMoney() {
   const qc = useQueryClient();
-  return () => qc.invalidateQueries({ predicate: (q) => PAYMENT_KEYS.has(String(q.queryKey[0])) });
+  return () => qc.invalidateQueries({ predicate: (q) => isPaymentQuery(q.queryKey) });
 }
 
 export const useInboxQuery = () => useQuery({ queryKey: KEYS.inbox, queryFn: fetchInbox });
