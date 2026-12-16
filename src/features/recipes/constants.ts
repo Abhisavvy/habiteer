@@ -12,3 +12,8 @@ export const MIN_TIMER_SEC = 10;
 export const MAX_TIMER_SEC = 3 * 3600;
 export const MAX_STEPS = 20;
 export const MAX_SERVINGS = 8;
+
+/** Grocery units (PLAN-groceries.md). rls.sql's pantry_items_unit_valid mirrors this list; a test checks. */
+export const GROCERY_UNITS = ["g", "kg", "ml", "L", "pcs", "dozen", "pack", "bunch"] as const;
+/** Largest amount one grocery row can hold, in its own unit. */
+export const MAX_GROCERY_QUANTITY = 99999;

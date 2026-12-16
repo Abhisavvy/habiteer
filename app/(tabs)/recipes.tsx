@@ -14,11 +14,15 @@ import { RecipeRequestError, type SavedRecipe } from "@/features/recipes/api";
 import { cookAction, recipeErrorCopy } from "@/features/recipes/cooked";
 import { CUISINES } from "@/features/recipes/cuisines";
 import { TIME_CAPS } from "@/features/recipes/constants";
+import { toRecipePantry } from "@/features/recipes/groceries";
 import type { CuisineId, Recipe, RecipeAsk, RecipeOption, RecipePrefs, TimeCap } from "@/features/recipes/types";
 import {
-  useAddPantryItems, useAskOptions, useAskRecipe, useMarkCooked, usePantryQuery, useRateRecipe,
-  useRecipePrefsQuery, useRemovePantryItem, useSaveRecipePrefs, useSavedRecipesQuery,
+  useAddPantryItems, useAskOptions, useAskRecipe, useForgetGrocery, useMarkCooked, usePantryQuery, useRateRecipe,
+  useGroceryInboxQuery, useRecipePrefsQuery, useRemovePantryItem, useSaveGrocery, useSaveRecipePrefs, useSavedRecipesQuery,
+  useSortGroceryLines, useUpdateGrocery,
 } from "@/features/recipes/useRecipes";
+import { Groceries } from "@/features/recipes/components/Groceries";
+import { ZeptoInbox } from "@/features/recipes/components/ZeptoInbox";
 import { ChoiceChips } from "@/features/recipes/components/ChoiceChips";
 import { OptionCard } from "@/features/recipes/components/OptionCard";
 import { PantryChips } from "@/features/recipes/components/PantryChips";
@@ -28,12 +32,15 @@ import { r } from "@/features/recipes/components/styles";
 
 /** The recipe being read: a fresh one from the model, or a saved one from "Cook again". */
 type Open = { id: string; recipe: Recipe };
+type Part = "groceries" | "cook";
 
 /**
- * Recipes tab: "What can I cook?" — pantry chips, a cuisine and a time cap
- * give three short options; tapping one fetches the full recipe. "I cooked
- * it" completes the Cook at home habit through the normal completion path.
- * The + adds pantry items. See PLAN-recipes.md and PLAN-money-insights.md §2.
+ * Food tab, in two parts. Groceries: what's in the kitchen, with amounts,
+ * remembered after it runs out (PLAN-groceries.md). Cook: "What can I
+ * cook?" — what's in stock, a cuisine and a time cap give three short
+ * options; tapping one fetches the full recipe. "I cooked it" completes the
+ * Cook at home habit through the normal completion path. The + opens
+ * Groceries, ready to type. See PLAN-recipes.md.
  */
 export default function Recipes() {
   const prefsQ = useRecipePrefsQuery();
@@ -43,6 +50,11 @@ export default function Recipes() {
   const savePrefs = useSaveRecipePrefs();
   const addItems = useAddPantryItems();
   const removeItem = useRemovePantryItem();
+  const saveGrocery = useSaveGrocery();
+  const updateGrocery = useUpdateGrocery();
+  const forgetGrocery = useForgetGrocery();
+  const zeptoQ = useGroceryInboxQuery();
+  const sortLines = useSortGroceryLines();
   const askOptions = useAskOptions();
   const askRecipe = useAskRecipe();
   const rate = useRateRecipe();
@@ -50,6 +62,7 @@ export default function Recipes() {
   const createTrackable = useCreateTrackable();
   const complete = useCompleteTrackable();
 
+  const [part, setPart] = useState<Part>("groceries");
   const [editingPrefs, setEditingPrefs] = useState(false);
   const [cuisine, setCuisine] = useState<CuisineId>("north_indian");
   const [minutes, setMinutes] = useState<TimeCap>(30);
@@ -57,29 +70,42 @@ export default function Recipes() {
   const [open, setOpen] = useState<Open | null>(null);
   const [error, setError] = useState<string | null>(null);
   const pantryInput = useRef<TextInput | null>(null);
+  const groceryInput = useRef<TextInput | null>(null);
   const scroll = useRef<ScrollView | null>(null);
 
-  // The footer +: back to the pantry, ready to type.
+  // The footer +: Groceries, ready to type.
   const setAddHandler = useAddAction((s) => s.setHandler);
   useFocusEffect(
     useCallback(() => {
       setAddHandler(() => {
         setOpen(null);
         setEditingPrefs(false);
+        setPart("groceries");
         scroll.current?.scrollTo({ y: 0, animated: true });
-        setTimeout(() => pantryInput.current?.focus(), 250);
+        setTimeout(() => groceryInput.current?.focus(), 250);
       });
       return () => setAddHandler(null);
     }, [setAddHandler]),
   );
 
   const prefs = prefsQ.data ?? null;
-  const pantry = pantryQ.data ?? [];
+  const groceries = pantryQ.data ?? [];
+  const pantry = groceries.filter((g) => g.inStock);
   const saved: SavedRecipe | undefined = open ? savedQ.data?.find((s) => s.id === open.id) : undefined;
   const fail = (e: unknown) => setError(recipeErrorCopy(e instanceof RecipeRequestError ? e.status : "error"));
 
-  const ask = (): RecipeAsk | null =>
-    prefs ? { pantry: pantry.map((p) => p.name), cuisine, minutes, prefs: { diet: prefs.diet, spice: prefs.spice, servings: prefs.servings } } : null;
+  const ask = (): RecipeAsk | null => {
+    if (!prefs) return null;
+    const sent = toRecipePantry(groceries);
+    const amounts = Object.fromEntries(sent.filter((s) => s.amount).map((s) => [s.name, s.amount as string]));
+    return {
+      pantry: sent.map((s) => s.name),
+      ...(Object.keys(amounts).length ? { amounts } : {}),
+      cuisine,
+      minutes,
+      prefs: { diet: prefs.diet, spice: prefs.spice, servings: prefs.servings },
+    };
+  };
 
   const onAsk = () => {
     const a = ask();
@@ -150,16 +176,46 @@ export default function Recipes() {
               <ArrowLeft size={18} strokeWidth={2.5} color={theme.color.ink} />
             </HardShadow>
           ) : null}
-          <Text style={styles.title}>What can I cook?</Text>
-          {prefs && !open ? (
+          <Text style={styles.title}>Food</Text>
+          {part === "cook" && prefs && !open ? (
             <HardShadow style={styles.iconBtn} onPress={() => setEditingPrefs((v) => !v)} aria-label="Recipe settings">
               <Settings2 size={18} strokeWidth={2.5} color={theme.color.ink} />
             </HardShadow>
           ) : null}
         </View>
 
+        {!open ? (
+          <ChoiceChips
+            label="Food"
+            options={[
+              { value: "groceries" as Part, label: "🛒 Groceries" },
+              { value: "cook" as Part, label: "🍳 Cook" },
+            ]}
+            value={part}
+            onChange={setPart}
+          />
+        ) : null}
+
         {loading ? (
           <ActivityIndicator style={{ marginTop: 20 }} />
+        ) : part === "groceries" && !open ? (
+          <>
+          <ZeptoInbox
+            lines={zeptoQ.data ?? []}
+            groceries={groceries}
+            busy={sortLines.isPending}
+            onSort={(items) => sortLines.mutate(items, { onError: (e: Error) => Alert.alert("Couldn't sort that", e.message) })}
+          />
+          <Groceries
+            items={groceries}
+            busy={saveGrocery.isPending}
+            onSave={(g) => saveGrocery.mutate(g, { onError: (e: Error) => Alert.alert("Couldn't save that", e.message) })}
+            onUpdate={(id, quantity, unit) => updateGrocery.mutate({ id, quantity, unit })}
+            onRanOut={(id) => removeItem.mutate(id)}
+            onForget={(id) => forgetGrocery.mutate(id)}
+            inputRef={groceryInput}
+          />
+          </>
         ) : !prefs || editingPrefs ? (
           <PrefsSheet initial={prefs} onSave={onSavePrefs} saving={savePrefs.isPending} />
         ) : open ? (
@@ -174,7 +230,7 @@ export default function Recipes() {
         ) : (
           <>
             <HardShadow style={r.card}>
-              <Text style={r.h2}>In your kitchen</Text>
+              <Text style={r.h2}>Cooking with</Text>
               <PantryChips
                 items={pantry}
                 onAdd={(items) => addItems.mutate(items)}

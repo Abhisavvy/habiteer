@@ -106,6 +106,13 @@
       "when": 1797405716194,
       "tag": "0014_black_banshee",
       "breakpoints": true
+    },
+    {
+      "idx": 15,
+      "version": "7",
+      "when": 1797411917402,
+      "tag": "0015_cultured_carlie_cooper",
+      "breakpoints": true
     }
   ]
 }

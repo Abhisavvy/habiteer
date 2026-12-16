@@ -1,4 +1,4 @@
-import { pgTable, uuid, text, integer, bigint, boolean, timestamp, date, unique, jsonb } from "drizzle-orm/pg-core";
+import { pgTable, uuid, text, integer, bigint, boolean, timestamp, date, unique, jsonb, numeric } from "drizzle-orm/pg-core";
 
 export const profiles = pgTable("profiles", {
   id: uuid("id").primaryKey(), // == auth.users.id
@@ -357,7 +357,7 @@ export const unparsedMessages = pgTable("unparsed_messages", {
 // Recipes — R1 (PLAN-recipes.md). Personal only; RLS and checks in rls.sql.
 // ---------------------------------------------------------------------------
 
-/** What is in the kitchen. name_key is the lower-cased singular form, for dedupe. */
+/** What is in the kitchen, and what was. name_key is the lower-cased singular form, for dedupe. */
 export const pantryItems = pgTable(
   "pantry_items",
   {
@@ -366,10 +366,55 @@ export const pantryItems = pgTable(
     name: text("name").notNull(),
     nameKey: text("name_key").notNull(),
     source: text("source").notNull().default("manual"), // 'manual' | 'photo' | 'order'
+    // Groceries (PLAN-groceries.md). Running out keeps the row and its unit, so restocking is one tap.
+    quantity: numeric("quantity", { precision: 10, scale: 2, mode: "number" }),
+    unit: text("unit"), // GROCERY_UNITS in src/features/recipes/constants.ts
+    inStock: boolean("in_stock").notNull().default(true),
     lastSeenAt: timestamp("last_seen_at", { withTimezone: true }).defaultNow(),
     createdAt: timestamp("created_at", { withTimezone: true }).defaultNow(),
   },
   (t) => ({ onePerItem: unique().on(t.userId, t.nameKey) }),
+);
+
+/**
+ * Zepto order lines (PLAN-groceries.md, G2). Written only by the importer
+ * script; the owner reads them and sorts the ones no rule covered.
+ * status: 'inbox' | 'added' | 'not_food'.
+ */
+export const groceryLines = pgTable(
+  "grocery_lines",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: uuid("user_id").notNull().references(() => profiles.id),
+    source: text("source").notNull().default("zepto"),
+    orderRef: text("order_ref").notNull(),
+    lineNo: integer("line_no").notNull(),
+    orderedOn: date("ordered_on").notNull(),
+    product: text("product").notNull(),
+    pack: text("pack").notNull(),
+    units: integer("units").notNull(),
+    quantity: numeric("quantity", { precision: 10, scale: 2, mode: "number" }),
+    unit: text("unit"),
+    pricePaise: integer("price_paise").notNull(),
+    status: text("status").notNull().default("inbox"),
+    itemName: text("item_name"),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow(),
+  },
+  (t) => ({ oncePerLine: unique().on(t.userId, t.source, t.orderRef, t.lineNo) }),
+);
+
+/** Which grocery a product is, learned the first time you sort it. not_food skips it for good. */
+export const groceryRules = pgTable(
+  "grocery_rules",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: uuid("user_id").notNull().references(() => profiles.id),
+    productKey: text("product_key").notNull(),
+    itemName: text("item_name"),
+    notFood: boolean("not_food").notNull().default(false),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow(),
+  },
+  (t) => ({ onePerProduct: unique().on(t.userId, t.productKey) }),
 );
 
 /** Full recipes the model wrote, saved so "Cook again" needs no new call. Written by the Edge Function only. */

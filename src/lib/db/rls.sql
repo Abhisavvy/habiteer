@@ -601,6 +601,39 @@ alter table pantry_items drop constraint if exists pantry_items_name_len;
 alter table pantry_items add constraint pantry_items_name_len check (char_length(name) between 1 and 40);
 alter table pantry_items drop constraint if exists pantry_items_source_valid;
 alter table pantry_items add constraint pantry_items_source_valid check (source in ('manual', 'photo', 'order'));
+-- Groceries (PLAN-groceries.md). The unit list mirrors GROCERY_UNITS in src/features/recipes/constants.ts (a test checks).
+alter table pantry_items drop constraint if exists pantry_items_unit_valid;
+alter table pantry_items add constraint pantry_items_unit_valid check (unit is null or unit in ('g', 'kg', 'ml', 'L', 'pcs', 'dozen', 'pack', 'bunch'));
+alter table pantry_items drop constraint if exists pantry_items_quantity_range;
+alter table pantry_items add constraint pantry_items_quantity_range check (quantity is null or (quantity > 0 and quantity <= 99999));
+
+-- Zepto order lines and product rules (PLAN-groceries.md, G2). Lines are
+-- written only by the importer script (no insert policy); the owner reads
+-- them and sorts them. Rules are the owner's.
+alter table grocery_lines enable row level security;
+alter table grocery_rules enable row level security;
+drop policy if exists "own grocery lines"      on grocery_lines;
+drop policy if exists "sort own grocery lines" on grocery_lines;
+drop policy if exists "own grocery rules"      on grocery_rules;
+create policy "own grocery lines" on grocery_lines for select using (user_id = auth.uid());
+create policy "sort own grocery lines" on grocery_lines for update using (user_id = auth.uid()) with check (user_id = auth.uid());
+create policy "own grocery rules" on grocery_rules for all using (user_id = auth.uid()) with check (user_id = auth.uid());
+
+alter table grocery_lines drop constraint if exists grocery_lines_status_valid;
+alter table grocery_lines add constraint grocery_lines_status_valid check (status in ('inbox', 'added', 'not_food'));
+alter table grocery_lines drop constraint if exists grocery_lines_source_valid;
+alter table grocery_lines add constraint grocery_lines_source_valid check (source in ('zepto'));
+alter table grocery_lines drop constraint if exists grocery_lines_unit_valid;
+alter table grocery_lines add constraint grocery_lines_unit_valid check (unit is null or unit in ('g', 'kg', 'ml', 'L', 'pcs', 'dozen', 'pack', 'bunch'));
+alter table grocery_lines drop constraint if exists grocery_lines_sizes;
+alter table grocery_lines add constraint grocery_lines_sizes check (
+  units between 1 and 999 and price_paise >= 0 and char_length(product) between 1 and 300 and char_length(pack) <= 80
+  and (item_name is null or char_length(item_name) between 1 and 40));
+alter table grocery_rules drop constraint if exists grocery_rules_has_target;
+alter table grocery_rules add constraint grocery_rules_has_target check (not_food or item_name is not null);
+alter table grocery_rules drop constraint if exists grocery_rules_sizes;
+alter table grocery_rules add constraint grocery_rules_sizes check (
+  char_length(product_key) between 1 and 300 and (item_name is null or char_length(item_name) between 1 and 40));
 
 alter table recipes drop constraint if exists recipes_rating_valid;
 alter table recipes add constraint recipes_rating_valid check (rating in (-1, 0, 1));

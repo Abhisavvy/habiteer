@@ -11,7 +11,7 @@ import { feedbackLight } from "@/features/feedback/feedback";
 const TABS: { name: string; label: string }[] = [
   { name: "index", label: "Today" },
   { name: "money", label: "Money" },
-  { name: "recipes", label: "Recipes" },
+  { name: "recipes", label: "Food" },
   { name: "groups", label: "Groups" },
 ];
 

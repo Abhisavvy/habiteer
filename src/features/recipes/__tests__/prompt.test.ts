@@ -36,6 +36,15 @@ describe("buildOptionsPrompt", () => {
   });
 });
 
+describe("amounts", () => {
+  it("lists in-stock amounts next to the names, and says what they mean", () => {
+    const p = buildOptionsPrompt({ ...ASK, amounts: { paneer: "200 g" } });
+    expect(p.user).toBe(JSON.stringify(["paneer (200 g)", "onion", "tomato"]));
+    expect(p.system).toMatch(/amounts in brackets/i);
+    expect(buildRecipePrompt({ ...ASK, amounts: { tomato: "4 pcs" } }, "Tomato rasam").user).toContain("tomato (4 pcs)");
+  });
+});
+
 describe("buildRecipePrompt", () => {
   it("asks for the picked dish in full, with a schema", () => {
     const p = buildRecipePrompt(ASK, "Tomato egg curry");

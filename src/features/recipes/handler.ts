@@ -11,6 +11,7 @@ import { CUISINE_IDS } from "./cuisines";
 import { MAX_PANTRY_ITEMS, MAX_SERVINGS, TIME_CAPS } from "./constants";
 import { ModelBusyError } from "./gemini";
 import { normalizeItem } from "./pantry";
+import { validAmount } from "./groceries";
 import { buildOptionsPrompt, buildRecipePrompt } from "./prompt";
 import type { CuisineId, Recipe, RecipeAsk, RecipeModel, TimeCap } from "./types";
 import { validateOptions, validateRecipe } from "./validate";
@@ -39,10 +40,18 @@ function readBody(body: unknown): { ask: RecipeAsk; req: Parsed } | null {
   const b = body as Record<string, unknown>;
   if (b.mode !== "options" && b.mode !== "full") return null;
   if (!Array.isArray(b.pantry) || b.pantry.length === 0 || b.pantry.length > MAX_PANTRY_ITEMS) return null;
+  // Each item is a plain name (older apps) or { name, amount? } from Groceries.
   const pantry: string[] = [];
+  const amounts: Record<string, string> = {};
   for (const p of b.pantry) {
-    const item = typeof p === "string" ? normalizeItem(p) : null;
+    const raw = typeof p === "string" ? p : typeof p === "object" && p !== null ? (p as Record<string, unknown>).name : null;
+    const item = typeof raw === "string" ? normalizeItem(raw) : null;
     if (!item) return null;
+    const amount = typeof p === "object" && p !== null ? (p as Record<string, unknown>).amount : undefined;
+    if (amount !== undefined) {
+      if (typeof amount !== "string" || !validAmount(amount)) return null;
+      amounts[item.name] = amount;
+    }
     pantry.push(item.name);
   }
   if (!CUISINE_IDS.includes(b.cuisine as CuisineId)) return null;
@@ -55,6 +64,7 @@ function readBody(body: unknown): { ask: RecipeAsk; req: Parsed } | null {
 
   const ask: RecipeAsk = {
     pantry,
+    ...(Object.keys(amounts).length ? { amounts } : {}),
     cuisine: b.cuisine as CuisineId,
     minutes: b.minutes as TimeCap,
     prefs: { diet: prefs.diet as RecipeAsk["prefs"]["diet"], spice: prefs.spice as RecipeAsk["prefs"]["spice"], servings },
