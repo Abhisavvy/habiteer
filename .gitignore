@@ -2,6 +2,8 @@ node_modules/
 .expo/
 dist/
 .env
+.env.*
+!.env.example
 *.log
 
 # Native projects are generated on demand via `npx expo prebuild` (Continuous
@@ -20,3 +22,6 @@ imports/
 # Supabase CLI working state
 supabase/.temp/
 supabase/.branches/
+
+# Agent tool config: points at the live project. Kept local, read-only.
+.mcp.json

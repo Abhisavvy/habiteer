@@ -4,7 +4,7 @@ import { beforeAll, afterAll, beforeEach, afterEach, describe, it, expect } from
 import { comboMultiplier } from "@/features/gamification/combo";
 import { taskCoins } from "@/features/gamification/coins";
 import { weekStart, monthStart, prevPeriodStart, prevDay } from "@/features/gamification/dates";
-import { QUESTS } from "@/features/gamification/constants";
+import { QUESTS, GOAL_STAKE_MAX } from "@/features/gamification/constants";
 import {
   testClient,
   signInTestUser,
@@ -24,9 +24,6 @@ import {
   cleanupGroup,
   makeSharedReward,
   cleanupSharedReward,
-  seedLeagueStanding,
-  cleanupLeagueStandings,
-  makeCompetitor,
   updateProfile,
   getProfileCosmetics,
   resetCosmetics,
@@ -724,90 +721,6 @@ describe("fn_complete_trackable — period week/month recurrence", () => {
   });
 });
 
-describe("fn_sync_league", () => {
-  beforeEach(async () => {
-    await cleanupLeagueStandings();
-  });
-
-  it("seeds the lowest tier on the very first sync, with nothing to settle", async () => {
-    const { data, error } = await testClient.rpc("fn_sync_league");
-    expect(error).toBeNull();
-    expect(data.tier).toBe("bronze");
-    expect(data.promoted).toBe(false);
-    expect(data.relegated).toBe(false);
-  });
-
-  it("is a no-op when called again in the same week", async () => {
-    const first = await testClient.rpc("fn_sync_league");
-    const second = await testClient.rpc("fn_sync_league");
-    expect(second.error).toBeNull();
-    expect(second.data.week).toBe(first.data.week);
-    expect(second.data.tier).toBe(first.data.tier);
-  });
-
-  it("promotes a sole active user who ranked top of the settled week", async () => {
-    const lastWeek = prevPeriodStart(weekStart(todayUTC()), "week");
-    await seedLeagueStanding(lastWeek, "bronze", 0);
-    const t = await makeTrackable({ kind: "habit" });
-    try {
-      await seedHistoricalCompletion(t.id, lastWeek, 50, 0, 1);
-      const { data, error } = await testClient.rpc("fn_sync_league");
-      expect(error).toBeNull();
-      expect(data.previousTier).toBe("bronze");
-      expect(data.tier).toBe("silver");
-      expect(data.promoted).toBe(true);
-    } finally {
-      await cleanupTrackable(t.id);
-    }
-  });
-
-  it("relegates a user who earned zero XP in the settled week", async () => {
-    const lastWeek = prevPeriodStart(weekStart(todayUTC()), "week");
-    await seedLeagueStanding(lastWeek, "silver", 0);
-    const { data, error } = await testClient.rpc("fn_sync_league");
-    expect(error).toBeNull();
-    expect(data.tier).toBe("bronze");
-    expect(data.relegated).toBe(true);
-  });
-
-  it("relegates a user who ranked in the bottom of an active pool despite earning some XP", async () => {
-    const lastWeek = prevPeriodStart(weekStart(todayUTC()), "week");
-    await seedLeagueStanding(lastWeek, "silver", 0);
-    const t = await makeTrackable({ kind: "habit" });
-    const competitors = await Promise.all([
-      makeCompetitor(lastWeek, 500),
-      makeCompetitor(lastWeek, 400),
-      makeCompetitor(lastWeek, 300),
-      makeCompetitor(lastWeek, 200),
-    ]);
-    try {
-      await seedHistoricalCompletion(t.id, lastWeek, 10, 0, 1); // lowest of the 5 active users this week
-      const { data, error } = await testClient.rpc("fn_sync_league");
-      expect(error).toBeNull();
-      expect(data.tier).toBe("bronze");
-      expect(data.relegated).toBe(true);
-    } finally {
-      await cleanupTrackable(t.id);
-      await Promise.all(competitors.map((c) => c.cleanup()));
-    }
-  });
-
-  it("never promotes past the top tier", async () => {
-    const lastWeek = prevPeriodStart(weekStart(todayUTC()), "week");
-    await seedLeagueStanding(lastWeek, "diamond", 0);
-    const t = await makeTrackable({ kind: "habit" });
-    try {
-      await seedHistoricalCompletion(t.id, lastWeek, 50, 0, 1);
-      const { data, error } = await testClient.rpc("fn_sync_league");
-      expect(error).toBeNull();
-      expect(data.tier).toBe("diamond");
-      expect(data.promoted).toBe(false);
-    } finally {
-      await cleanupTrackable(t.id);
-    }
-  });
-});
-
 describe("cosmetics — profile equip gate", () => {
   afterEach(async () => {
     // Never leave the persistent account with a cosmetic above its level, or
@@ -1010,6 +923,21 @@ describe("economy integrity — client write paths must be closed", () => {
     expect(error).not.toBeNull();
   });
 
+  it("rejects a direct reward_contributions insert (no free contributions)", async () => {
+    const group = await makeGroup("contrib-direct");
+    const reward = await makeSharedReward(group.id, 100);
+    try {
+      const { data: user } = await testClient.auth.getUser();
+      const { error } = await testClient
+        .from("reward_contributions")
+        .insert({ reward_id: reward.id, user_id: user.user!.id, amount: 99 });
+      expect(error).not.toBeNull();
+    } finally {
+      await cleanupSharedReward(reward.id);
+      await cleanupGroup(group.id);
+    }
+  });
+
   it("still completes and undoes normally through the RPCs", async () => {
     // The boundary must not break the real path: these go through
     // fn_complete_trackable / fn_undo_completion, which are security definer
@@ -1062,11 +990,12 @@ describe("pledges — fn_create_pledge", () => {
     const t = await makeTrackable({ kind: "habit" });
     try {
       const before = await ledgerBalance();
+      expect(before).toBeLessThan(GOAL_STAKE_MAX); // precondition: the cap must not be what rejects it
       const { error } = await testClient.rpc("fn_create_pledge", {
         p_trackable_id: t.id, p_target_count: 20,
-        p_starts_on: todayUTC(), p_ends_on: todayUTC(27), p_staked_coins: 999999,
+        p_starts_on: todayUTC(), p_ends_on: todayUTC(27), p_staked_coins: GOAL_STAKE_MAX,
       });
-      expect(error).not.toBeNull();
+      expect(error?.message).toMatch(/insufficient coins/);
       expect(await ledgerBalance()).toBe(before); // rolled back whole
     } finally {
       await cleanupTrackable(t.id);
@@ -1103,6 +1032,38 @@ describe("pledges — fn_create_pledge", () => {
     }
   });
 
+  it("rejects a backdated start, which would pay for completions made before the stake", async () => {
+    const t = await makeTrackable({ kind: "habit" });
+    const unfund = await fundCoins(60);
+    try {
+      const before = await ledgerBalance();
+      const { error } = await testClient.rpc("fn_create_pledge", {
+        p_trackable_id: t.id, p_target_count: 20,
+        p_starts_on: todayUTC(-3), p_ends_on: todayUTC(27), p_staked_coins: 50,
+      });
+      expect(error?.message).toMatch(/a pledge starts today/);
+      expect(await ledgerBalance()).toBe(before);
+    } finally {
+      await unfund();
+      await cleanupTrackable(t.id);
+    }
+  });
+
+  it("rejects a stake above the cap, even when the balance covers it", async () => {
+    const t = await makeTrackable({ kind: "habit" });
+    const unfund = await fundCoins(GOAL_STAKE_MAX + 10);
+    try {
+      const { error } = await testClient.rpc("fn_create_pledge", {
+        p_trackable_id: t.id, p_target_count: 20,
+        p_starts_on: todayUTC(), p_ends_on: todayUTC(27), p_staked_coins: GOAL_STAKE_MAX + 10,
+      });
+      expect(error?.message).toMatch(/stake above maximum/);
+    } finally {
+      await unfund();
+      await cleanupTrackable(t.id);
+    }
+  });
+
   it("rejects a second overlapping ACTIVE pledge on the same habit", async () => {
     const t = await makeTrackable({ kind: "habit" });
     const unfund = await fundCoins(120);
@@ -1116,7 +1077,7 @@ describe("pledges — fn_create_pledge", () => {
 
       const second = await testClient.rpc("fn_create_pledge", {
         p_trackable_id: t.id, p_target_count: 20,
-        p_starts_on: todayUTC(10), p_ends_on: todayUTC(40), p_staked_coins: 50,
+        p_starts_on: todayUTC(), p_ends_on: todayUTC(40), p_staked_coins: 50,
       });
       expect(second.error).not.toBeNull();
       // The rejected attempt must not have kept its debit.

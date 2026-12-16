@@ -1,7 +1,12 @@
 import { daysBetween, nextDay, weekday, type ISODate } from "@/features/gamification/dates";
-import { GOAL_CHECKPOINT_COUNT, GOAL_BONUS_PCT } from "@/features/gamification/constants";
+import { GOAL_CHECKPOINT_COUNT, GOAL_BONUS_PCT, GOAL_STAKE_MAX, GOAL_STAKE_MIN } from "@/features/gamification/constants";
 import type { Completion } from "@/features/completions/api";
 import type { Goal } from "./api";
+
+/** The stake stepper's next value: current + delta, kept within GOAL_STAKE_MIN..GOAL_STAKE_MAX (fn_create_pledge rejects anything outside). */
+export function stepStake(current: number, delta: number): number {
+  return Math.min(GOAL_STAKE_MAX, Math.max(GOAL_STAKE_MIN, current + delta));
+}
 
 /**
  * Completions needed to reach checkpoint `i` (1-based) of a pledge.

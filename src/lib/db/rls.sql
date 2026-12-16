@@ -70,19 +70,11 @@ select id, split_part(email, '@', 1), ''
 from auth.users u
 where not exists (select 1 from public.profiles p where p.id = u.id);
 
--- Leaderboard: a SECURITY DEFINER view exposing only safe, aggregated columns.
--- CREATE OR REPLACE VIEW requires existing columns keep their order; new ones
--- (avatar_color, title_id) are appended at the end. Safe under group by p.id
--- since p.id is the profiles PK (all p.* are functionally dependent).
-create or replace view weekly_leaderboard as
-  select p.id, p.display_name, p.avatar,
-         coalesce(sum(c.xp_earned), 0) as weekly_xp,
-         p.avatar_color, p.title_id
-  from profiles p
-  left join completions c
-    on c.user_id = p.id and c.completed_on >= date_trunc('week', now())
-  group by p.id
-  order by weekly_xp desc;
+-- The League view (weekly_leaderboard) is gone (review batch 1, 16 Dec 2026).
+-- It ran as its owner, so it returned every account's id, display name and
+-- weekly XP to anyone holding the public app key. League is off; if it comes
+-- back it needs a function that scopes the board to the caller's groups.
+drop view if exists weekly_leaderboard;
 
 -- v2 Phase 2: groups + shared rewards + contributions (PLAN.md §5, §9).
 
@@ -199,13 +191,9 @@ create policy "group reward_contributions select" on reward_contributions for se
     )
   );
 
-create policy "own contribution insert" on reward_contributions for insert
-  with check (
-    user_id = auth.uid()
-    and reward_id in (
-      select id from rewards where group_id in (select public.my_group_ids())
-    )
-  );
+-- No INSERT policy on reward_contributions (review batch 1): the old one let a
+-- member insert a contribution of any size without paying for it. The only
+-- way in is fn_contribute_to_reward, which debits the ledger first.
 
 -- v2 Phase 3: week/month quota recurrence (PLAN.md §7, §9).
 
@@ -674,3 +662,14 @@ alter table account_balances add constraint account_balances_source_valid check 
 alter table account_balances drop constraint if exists account_balances_last4_valid;
 alter table account_balances add constraint account_balances_last4_valid check (last4 ~ '^[0-9]{4}$');
 create index if not exists account_balances_user_asof_idx on account_balances (user_id, last4, as_of desc);
+
+-- Review batch 1 (16 Dec 2026): coin CHECKs, so no write path can mint coins.
+-- The caps come from constants.ts via generated/constants.sql.
+alter table trackables drop constraint if exists trackables_coin_value_range;
+alter table trackables add constraint trackables_coin_value_range check (coin_value between 1 and coin_value_max());
+alter table rewards drop constraint if exists rewards_cost_positive;
+alter table rewards add constraint rewards_cost_positive check (cost > 0);
+alter table reward_contributions drop constraint if exists reward_contributions_amount_positive;
+alter table reward_contributions add constraint reward_contributions_amount_positive check (amount > 0);
+alter table goals drop constraint if exists goals_staked_coins_max;
+alter table goals add constraint goals_staked_coins_max check (staked_coins <= goal_stake_max());

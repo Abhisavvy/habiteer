@@ -262,6 +262,27 @@ as $$
   select 10;
 $$;
 
+-- Cap on one habit pledge's stake: fn_create_pledge rejects above it, and
+-- goals_staked_coins_max CHECKs it (rls.sql).
+create or replace function public.goal_stake_max()
+returns int
+language sql
+immutable
+set search_path = public, pg_catalog
+as $$
+  select 200;
+$$;
+
+-- Ceiling on a habit's coin value; trackables_coin_value_range CHECKs it (rls.sql).
+create or replace function public.coin_value_max()
+returns int
+language sql
+immutable
+set search_path = public, pg_catalog
+as $$
+  select 100;
+$$;
+
 create or replace function public.goal_target_min()
 returns int
 language sql

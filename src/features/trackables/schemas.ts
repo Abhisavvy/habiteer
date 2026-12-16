@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { createInsertSchema, createUpdateSchema } from "drizzle-zod";
 import { trackables } from "@/lib/db/schema";
+import { COIN_VALUE_MAX } from "@/features/gamification/constants";
 
 const FORM_FIELDS = ["kind", "name", "emoji", "difficulty", "coinValue", "goalType", "weekdays", "period", "quota", "dueOn", "reminderTime", "why"] as const;
 
@@ -8,7 +9,7 @@ const refinements = {
   kind: z.enum(["habit", "task"]),
   name: (schema: z.ZodString) => schema.trim().min(1).max(28),
   difficulty: z.enum(["easy", "medium", "hard"]),
-  coinValue: (schema: z.ZodNumber) => schema.int().positive(),
+  coinValue: (schema: z.ZodNumber) => schema.int().positive().max(COIN_VALUE_MAX), // the DB CHECKs the same range
   goalType: z.enum(["build", "reduce"]),
   weekdays: z.array(z.number().int().min(0).max(6)).min(1).nullable(),
   period: z.enum(["day", "week", "month"]).nullable(),
