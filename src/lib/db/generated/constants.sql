@@ -5,7 +5,7 @@ create or replace function public.difficulty_base(difficulty text)
 returns int
 language sql
 immutable
-set search_path = public, pg_catalog
+set search_path = pg_catalog, public, pg_temp
 as $$
   select case difficulty
     when 'easy' then 10
@@ -18,7 +18,7 @@ create or replace function public.combo_multiplier(streak int)
 returns numeric
 language sql
 immutable
-set search_path = public, pg_catalog
+set search_path = pg_catalog, public, pg_temp
 as $$
   select case
     when streak >= 30 then 3
@@ -33,7 +33,7 @@ create or replace function public.task_coins(difficulty text)
 returns int
 language sql
 immutable
-set search_path = public, pg_catalog
+set search_path = pg_catalog, public, pg_temp
 as $$
   select round(public.difficulty_base(difficulty) * 0.75)::int;
 $$;
@@ -42,7 +42,7 @@ create or replace function public.level_req_for(p_level int)
 returns int
 language sql
 immutable
-set search_path = public, pg_catalog
+set search_path = pg_catalog, public, pg_temp
 as $$
   select round(100 * power(p_level, 1.3))::int;
 $$;
@@ -51,7 +51,7 @@ create or replace function public.level_info(total_xp int)
 returns table(level int, into_level int, need int)
 language plpgsql
 immutable
-set search_path = public, pg_catalog
+set search_path = pg_catalog, public, pg_temp
 as $$
 declare
   v_level int := 1;
@@ -69,7 +69,7 @@ create or replace function public.freeze_token_level_interval()
 returns int
 language sql
 immutable
-set search_path = public, pg_catalog
+set search_path = pg_catalog, public, pg_temp
 as $$
   select 5;
 $$;
@@ -78,7 +78,7 @@ create or replace function public.freeze_token_max_balance()
 returns int
 language sql
 immutable
-set search_path = public, pg_catalog
+set search_path = pg_catalog, public, pg_temp
 as $$
   select 3;
 $$;
@@ -87,44 +87,17 @@ create or replace function public.tokens_earned_between_levels(level_before int,
 returns int
 language sql
 immutable
-set search_path = public, pg_catalog
+set search_path = pg_catalog, public, pg_temp
 as $$
   select (level_after / public.freeze_token_level_interval())
        - (level_before / public.freeze_token_level_interval());
-$$;
-
-create or replace function public.league_tiers()
-returns text[]
-language sql
-immutable
-set search_path = public, pg_catalog
-as $$
-  select array['bronze', 'silver', 'gold', 'platinum', 'diamond'];
-$$;
-
-create or replace function public.league_promote_top()
-returns int
-language sql
-immutable
-set search_path = public, pg_catalog
-as $$
-  select 3;
-$$;
-
-create or replace function public.league_relegate_bottom()
-returns int
-language sql
-immutable
-set search_path = public, pg_catalog
-as $$
-  select 3;
 $$;
 
 create or replace function public.avatar_color_unlock_level(p_id text)
 returns int
 language sql
 immutable
-set search_path = public, pg_catalog
+set search_path = pg_catalog, public, pg_temp
 as $$
   select case p_id
     when 'violet' then 1
@@ -140,7 +113,7 @@ create or replace function public.title_unlock_level(p_id text)
 returns int
 language sql
 immutable
-set search_path = public, pg_catalog
+set search_path = pg_catalog, public, pg_temp
 as $$
   select case p_id
     when 'novice' then 1
@@ -160,7 +133,7 @@ create or replace function public.card_skin_unlock_level(p_id text)
 returns int
 language sql
 immutable
-set search_path = public, pg_catalog
+set search_path = pg_catalog, public, pg_temp
 as $$
   select case p_id
     when 'plain' then 1
@@ -176,7 +149,7 @@ create or replace function public.quest_metric(p_id text)
 returns text
 language sql
 immutable
-set search_path = public, pg_catalog
+set search_path = pg_catalog, public, pg_temp
 as $$
   select case p_id
     when 'busy_bee' then 'completions'
@@ -192,7 +165,7 @@ create or replace function public.quest_goal(p_id text)
 returns int
 language sql
 immutable
-set search_path = public, pg_catalog
+set search_path = pg_catalog, public, pg_temp
 as $$
   select case p_id
     when 'busy_bee' then 15
@@ -208,7 +181,7 @@ create or replace function public.quest_reward(p_id text)
 returns int
 language sql
 immutable
-set search_path = public, pg_catalog
+set search_path = pg_catalog, public, pg_temp
 as $$
   select case p_id
     when 'busy_bee' then 40
@@ -224,7 +197,7 @@ create or replace function public.quest_active_from(p_id text)
 returns date
 language sql
 immutable
-set search_path = public, pg_catalog
+set search_path = pg_catalog, public, pg_temp
 as $$
   select case p_id
     when 'weekend_warrior' then date '2026-07-20'
@@ -236,7 +209,7 @@ create or replace function public.quest_active_until(p_id text)
 returns date
 language sql
 immutable
-set search_path = public, pg_catalog
+set search_path = pg_catalog, public, pg_temp
 as $$
   select case p_id
     when 'weekend_warrior' then date '2026-07-27'
@@ -248,7 +221,7 @@ create or replace function public.goal_checkpoint_count()
 returns int
 language sql
 immutable
-set search_path = public, pg_catalog
+set search_path = pg_catalog, public, pg_temp
 as $$
   select 4;
 $$;
@@ -257,7 +230,7 @@ create or replace function public.goal_stake_min()
 returns int
 language sql
 immutable
-set search_path = public, pg_catalog
+set search_path = pg_catalog, public, pg_temp
 as $$
   select 10;
 $$;
@@ -268,7 +241,7 @@ create or replace function public.goal_stake_max()
 returns int
 language sql
 immutable
-set search_path = public, pg_catalog
+set search_path = pg_catalog, public, pg_temp
 as $$
   select 200;
 $$;
@@ -278,7 +251,7 @@ create or replace function public.coin_value_max()
 returns int
 language sql
 immutable
-set search_path = public, pg_catalog
+set search_path = pg_catalog, public, pg_temp
 as $$
   select 100;
 $$;
@@ -287,7 +260,7 @@ create or replace function public.goal_target_min()
 returns int
 language sql
 immutable
-set search_path = public, pg_catalog
+set search_path = pg_catalog, public, pg_temp
 as $$
   select 8;
 $$;
@@ -296,7 +269,7 @@ create or replace function public.goal_min_window_days()
 returns int
 language sql
 immutable
-set search_path = public, pg_catalog
+set search_path = pg_catalog, public, pg_temp
 as $$
   select 7;
 $$;
@@ -310,7 +283,7 @@ create or replace function public.goal_checkpoint_threshold(p_target int, p_i in
 returns int
 language sql
 immutable
-set search_path = public, pg_catalog
+set search_path = pg_catalog, public, pg_temp
 as $$
   select ceil(p_target::numeric * p_i / 4.0)::int;
 $$;
@@ -324,7 +297,7 @@ create or replace function public.goal_checkpoint_payout_total(p_staked int, p_n
 returns int
 language sql
 immutable
-set search_path = public, pg_catalog
+set search_path = pg_catalog, public, pg_temp
 as $$
   select case
     when p_n <= 0 then 0
@@ -341,7 +314,7 @@ create or replace function public.goal_completion_bonus(p_staked int)
 returns int
 language sql
 immutable
-set search_path = public, pg_catalog
+set search_path = pg_catalog, public, pg_temp
 as $$
   select round(p_staked::numeric * 0.5)::int;
 $$;
@@ -350,7 +323,7 @@ create or replace function public.budget_checkpoint_count()
 returns int
 language sql
 immutable
-set search_path = public, pg_catalog
+set search_path = pg_catalog, public, pg_temp
 as $$
   select 3;
 $$;
@@ -360,7 +333,7 @@ create or replace function public.budget_checkpoint_day(p_i int)
 returns int
 language sql
 immutable
-set search_path = public, pg_catalog
+set search_path = pg_catalog, public, pg_temp
 as $$
   select case p_i
     when 1 then 7
@@ -374,7 +347,7 @@ create or replace function public.budget_pledge_stake_max()
 returns int
 language sql
 immutable
-set search_path = public, pg_catalog
+set search_path = pg_catalog, public, pg_temp
 as $$
   select 200;
 $$;
@@ -383,7 +356,7 @@ create or replace function public.budget_pledge_last_start_day()
 returns int
 language sql
 immutable
-set search_path = public, pg_catalog
+set search_path = pg_catalog, public, pg_temp
 as $$
   select 7;
 $$;
@@ -392,7 +365,7 @@ create or replace function public.savings_milestone_count()
 returns int
 language sql
 immutable
-set search_path = public, pg_catalog
+set search_path = pg_catalog, public, pg_temp
 as $$
   select 4;
 $$;
@@ -401,7 +374,7 @@ create or replace function public.savings_milestone_pct(p_i int)
 returns int
 language sql
 immutable
-set search_path = public, pg_catalog
+set search_path = pg_catalog, public, pg_temp
 as $$
   select case p_i
     when 1 then 25
@@ -416,7 +389,7 @@ create or replace function public.savings_milestone_title(p_i int)
 returns text
 language sql
 immutable
-set search_path = public, pg_catalog
+set search_path = pg_catalog, public, pg_temp
 as $$
   select case p_i
     when 1 then 'stasher'

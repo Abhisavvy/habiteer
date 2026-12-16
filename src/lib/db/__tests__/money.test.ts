@@ -1,5 +1,4 @@
 import "dotenv/config";
-import { createHash } from "node:crypto";
 import { beforeAll, afterAll, describe, it, expect } from "vitest";
 import { testClient, signInTestUser, makeOtherUser, adminQuery, testUserId } from "./testClient";
 
@@ -50,20 +49,18 @@ describe("money — transactions", () => {
 });
 
 describe("money — ingest tokens", () => {
-  it("issues a token whose hash, not plaintext, is stored, and never exposes the table", async () => {
-    const { data: token, error } = await testClient.rpc("fn_issue_ingest_token", { p_label: "[TEST] phone" });
-    expect(error).toBeNull();
-    expect(token).toMatch(/^[0-9a-f]{64}$/);
-
-    const stored = await adminQuery(`select token_hash from ingest_tokens where user_id = $1 and label = '[TEST] phone'`, [me]);
-    expect(stored.rows[0].token_hash).toBe(createHash("sha256").update(token as string).digest("hex"));
+  it("refuses token functions to a signed-in user, and never exposes the table", async () => {
+    // Review batch 1: tokens are issued from the Mac (`npm run money:token`),
+    // which writes the table directly. A signed-in stranger mints nothing.
+    const issued = await testClient.rpc("fn_issue_ingest_token", { p_label: "[TEST] phone" });
+    expect(issued.error).not.toBeNull();
+    const listed = await testClient.rpc("fn_list_ingest_tokens");
+    expect(listed.error).not.toBeNull();
 
     const { data: direct } = await testClient.from("ingest_tokens").select("*");
     expect(direct ?? []).toHaveLength(0);
-
-    const { data: listed } = await testClient.rpc("fn_list_ingest_tokens");
-    expect(listed.length).toBeGreaterThan(0);
-    expect(Object.keys(listed[0])).not.toContain("token_hash");
+    const stored = await adminQuery(`select count(*)::int n from ingest_tokens where user_id = $1 and label = '[TEST] phone'`, [me]);
+    expect(stored.rows[0].n).toBe(0);
   });
 
   it("refuses fn_ingest_touch to a signed-in user", async () => {

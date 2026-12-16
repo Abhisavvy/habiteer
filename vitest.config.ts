@@ -12,5 +12,12 @@ export default defineConfig({
   // that call fundCoins are the worst case: it earns coins for real through
   // fn_complete_trackable in a loop, so a 50-coin stake is several sequential
   // round trips before the test body even starts.
-  test: { include: ["src/**/*.test.ts", "scripts/**/*.test.ts"], environment: "node", testTimeout: 40000 },
+  // Unit tests only. The database suite (src/lib/db) runs with `npm run test:db`
+  // against a test project, never production (vitest.db.config.ts, review batch 6).
+  test: {
+    include: ["src/**/*.test.{ts,tsx}", "scripts/**/*.test.{ts,tsx}"],
+    exclude: ["src/lib/db/**", "node_modules/**"],
+    environment: "node",
+    testTimeout: 40000,
+  },
 });

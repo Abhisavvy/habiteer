@@ -3670,3 +3670,38 @@ From the code review, batch 5. App only; no database change.
 - Slim columns for the balance history, one shared range for Sort's count, and capping the widget refresh's months.
 - Skipping the money-widget queries when no money widget is placed.
 - Per-icon lucide imports, loading only the font weights in use, and lazy-loading the widget handler. Measure with Expo Atlas first.
+
+## Review batch 6: tooling (16 Dec, night)
+
+From the code review, batch 6. The constants, RLS and RPC files were applied in one transaction after `npm run db:backup`.
+
+### Tests and safety
+- **The database suite is off production.** `npm test` runs unit tests only. `npm run test:db` uses `vitest.db.config.ts`, whose setup maps `TEST_SUPABASE_URL`, `TEST_SUPABASE_ANON_KEY` and `TEST_DATABASE_URL` onto the suite. It refuses to start when they point at the production project (`testTarget`, tested). The second test account's password now comes from `TEST_OTHER_PASSWORD`, not the repo.
+- **Constants drift test.** `scripts/sqlConstants.ts` builds `constants.sql` as text, and a unit test fails when the committed file differs from it. `gen-sql-constants.ts` only writes it out.
+- `*.test.tsx` files are now picked up.
+
+### Database
+- **Functions closed to the public key.** EXECUTE is revoked from `public` and `anon` on every `fn_*`, on each apply, so a new function can't slip through. The app's functions keep their grant to signed-in users, and the edge functions keep `service_role`.
+- **Search path pinned.** Every function's `search_path` is now `pg_catalog, public, pg_temp` (76 places), so nothing in `public` or a temp schema can shadow a built-in.
+- **League constant functions dropped**, with the League code.
+
+### Scripts
+- `apply-sql` runs the three files in one transaction and rolls back on failure.
+- `backup` reads every table in one repeatable-read, read-only transaction, so a backup is one consistent moment.
+- `deploy-web` refuses an uncommitted tree, runs tsc and the unit tests first, and writes `version.txt` with the commit it published.
+
+### Hygiene
+- Every `*` dependency is pinned to `^` its installed version. `@react-navigation/native` and `react-native-safe-area-context` are declared, the latter aligned to SDK 54's `~5.6.0` with `expo install`.
+- League code removed: its screen, feature folder and constants. Its rows stay in `league_standings`.
+- `sortByPayee` and `topCategories` are removed (unused). One `PAGE_ROWS` constant replaces three copies of 1000.
+- `imports/` and `backups/` are left out of tsc, since they hold git-ignored scratch files.
+
+### Verification
+- 10 new unit tests, red first. 738 pass, tsc clean.
+- Live DB: `imports/apply-batch6.mjs` runs 6 probes. 3 failed before and all pass after commit, including a signed-in completion and wallet read. The public key gets 401 from the app's functions.
+
+### Open
+- **CI:** the workflow is ready in `imports/ci.yml`. GitHub refuses a pushed workflow until the token has the `workflow` scope (`gh auth refresh -s workflow`).
+- **A test project** for `npm run test:db`: local Supabase in Docker (`npx supabase start`, a few GB of images) or a second free project. Then delete the old test accounts from production.
+- **Backups on a schedule**, and Expo SDK patch updates (`npx expo install --fix`).
+- **Pledge rules into `constants.ts`.** The pledge week presets and the 10-coin stake step are still in GoalPanel.

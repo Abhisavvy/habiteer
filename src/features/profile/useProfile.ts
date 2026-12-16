@@ -22,7 +22,6 @@ export function useUpdateDisplayName() {
     mutationFn: (displayName: string) => updateDisplayName(displayName),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: PROFILE_KEY });
-      queryClient.invalidateQueries({ queryKey: ["leaderboard"] });
     },
   });
 }

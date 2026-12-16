@@ -3,9 +3,10 @@ import { matchKeys } from "@/features/money/parse";
 import type { Budget, Category, Txn } from "./derived";
 import type { KnownBalance } from "./balance";
 import { currentUserId } from "@/lib/supabase/session";
+import { PAGE_ROWS } from "@/lib/query/limits";
 
 /** Payee grouping needs the whole inbox at once. 1000 is also Supabase's default cap on rows per request. */
-const INBOX_LIMIT = 1000;
+const INBOX_LIMIT = PAGE_ROWS;
 const TXN_COLUMNS =
   "id, direction, amount_paise, occurred_on, payee_raw, payee_key, match_keys, status, category_id, filed_by, filed_at, created_at, received_at, note, source, channel, instrument, last4";
 
@@ -71,7 +72,7 @@ export async function fetchSince(since: string): Promise<InboxTxn[]> {
     .select(TXN_COLUMNS)
     .gte("occurred_on", since)
     .order("occurred_on", { ascending: false })
-    .limit(1000);
+    .limit(PAGE_ROWS);
   if (error) throw error;
   return ((data as Record<string, unknown>[]) ?? []).map(toTxn);
 }
