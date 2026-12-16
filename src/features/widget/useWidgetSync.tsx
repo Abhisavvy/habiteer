@@ -1,5 +1,5 @@
-import { useEffect } from "react";
-import { requestWidgetUpdate } from "react-native-android-widget";
+import { useEffect, useState } from "react";
+import { getWidgetInfo, requestWidgetUpdate } from "react-native-android-widget";
 import { useTrackablesQuery } from "@/features/trackables/useTrackables";
 import { useCompletionsQuery, useCoinBalanceQuery, useFreezeBridgesQuery, useLevelQuery } from "@/features/completions/useCompletions";
 import { useProfileQuery } from "@/features/profile/useProfile";
@@ -28,8 +28,28 @@ import { saveLifeFetchedAt, saveMoneySnapshot, savePantrySnapshot } from "./stor
  * in the suite whenever the same live data every other screen already uses
  * changes. Every widget shares one `WidgetSnapshot`; each projects only the
  * pieces its own layout needs. */
-export function useWidgetSync() {
+/**
+ * Whether any money or pantry widget is on the home screen. Their data (two
+ * months of payments, budgets, pantry) loads only then (review follow-ups);
+ * a widget added later fetches its own on its first update.
+ */
+export function useLifeWidgetsPlaced(): boolean {
+  const [placed, setPlaced] = useState(false);
+  useEffect(() => {
+    Promise.all(Object.values(LIFE_WIDGETS).map((name) => getWidgetInfo(name)))
+      .then((lists) => setPlaced(lists.some((l) => l.length > 0)))
+      .catch(() => setPlaced(false));
+  }, []);
+  return placed;
+}
+
+/** Keeps the money and pantry widgets in step with the app's data. Rendered only when one is placed. */
+export function LifeWidgetSync(): null {
   useLifeWidgetSync();
+  return null;
+}
+
+export function useWidgetSync() {
   const { data: trackables } = useTrackablesQuery();
   const { data: completions } = useCompletionsQuery();
   const { data: coinBalance } = useCoinBalanceQuery();

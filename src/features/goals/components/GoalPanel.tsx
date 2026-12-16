@@ -5,13 +5,11 @@ import { theme } from "@/constants/theme";
 import { fonts } from "@/constants/fonts";
 import { today } from "@/features/trackables/today";
 import { addDays } from "@/features/gamification/dates";
-import { GOAL_STAKE_MIN, GOAL_TARGET_MIN, GOAL_CHECKPOINT_COUNT } from "@/features/gamification/constants";
+import { GOAL_STAKE_MIN, GOAL_TARGET_MIN, GOAL_CHECKPOINT_COUNT, GOAL_STAKE_STEP, GOAL_WEEK_PRESETS } from "@/features/gamification/constants";
 import { maxAchievableInWindow, checkpointThreshold, checkpointPayoutTotal, completionBonus, stepStake } from "../derived";
 import type { Trackable } from "@/features/trackables/api";
 import type { GoalFormValues } from "../api";
 
-const WEEK_PRESETS = [2, 4, 6, 8];
-const STAKE_STEP = 10;
 
 /**
  * Pledge creation — built on the shared `Modal.tsx` shell (so it gets the real
@@ -45,7 +43,7 @@ export function GoalPanel({
   const [targetCount, setTargetCount] = useState(Math.max(GOAL_TARGET_MIN, 12));
   const [weeks, setWeeks] = useState(4);
   const [stakedCoins, setStakedCoins] = useState(() =>
-    Math.max(GOAL_STAKE_MIN, Math.min(30, Math.floor(balance / STAKE_STEP) * STAKE_STEP))
+    Math.max(GOAL_STAKE_MIN, Math.min(30, Math.floor(balance / GOAL_STAKE_STEP) * GOAL_STAKE_STEP))
   );
 
   const startsOn = today();
@@ -93,7 +91,7 @@ export function GoalPanel({
       <View style={styles.row}>
         <Text style={styles.label}>Over</Text>
         <View style={styles.segmented}>
-          {WEEK_PRESETS.map((w) => (
+          {GOAL_WEEK_PRESETS.map((w) => (
             <Pressable
               key={w}
               style={[styles.segment, weeks === w && styles.segmentSelected]}
@@ -110,12 +108,12 @@ export function GoalPanel({
         <View style={styles.stepper}>
           <Pressable
             style={styles.stepperBtn}
-            onPress={() => setStakedCoins((v) => stepStake(v, -STAKE_STEP))}
+            onPress={() => setStakedCoins((v) => stepStake(v, -GOAL_STAKE_STEP))}
           >
             <Text style={styles.stepperBtnText}>−</Text>
           </Pressable>
           <Text style={styles.stepperValue}>🪙 {stakedCoins}</Text>
-          <Pressable style={styles.stepperBtn} onPress={() => setStakedCoins((v) => stepStake(v, STAKE_STEP))}>
+          <Pressable style={styles.stepperBtn} onPress={() => setStakedCoins((v) => stepStake(v, GOAL_STAKE_STEP))}>
             <Text style={styles.stepperBtnText}>＋</Text>
           </Pressable>
         </View>

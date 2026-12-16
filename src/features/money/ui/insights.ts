@@ -58,11 +58,22 @@ export function shiftMonth(month: string, delta: number): string {
   return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}`;
 }
 
+/** Category kind by id, built once per categories array (review follow-ups): classify runs for every payment, many times a render. */
+const kindIndex = new WeakMap<Category[], Map<string, Category["kind"]>>();
+function kindOf(categories: Category[], id: string): Category["kind"] | undefined {
+  let index = kindIndex.get(categories);
+  if (!index) {
+    index = new Map(categories.map((c) => [c.id, c.kind]));
+    kindIndex.set(categories, index);
+  }
+  return index.get(id);
+}
+
 /** What one payment adds to each total (see the file comment). */
 export function classify(t: InsightTxn, categories: Category[]): Counted {
   const none = { spent: 0, received: 0, saved: 0, unsorted: 0 };
   if (t.status === "transfer" || t.status === "ignored") return none;
-  const kind = t.categoryId ? categories.find((c) => c.id === t.categoryId)?.kind : undefined;
+  const kind = t.categoryId ? kindOf(categories, t.categoryId) : undefined;
   const spending = kind === "expense" || kind === "fixed";
   if (t.direction === "debit") {
     if (t.status === "inbox") return { ...none, spent: t.amountPaise, unsorted: t.amountPaise };

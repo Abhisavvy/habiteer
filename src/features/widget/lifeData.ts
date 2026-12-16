@@ -1,5 +1,6 @@
 import { supabase } from "@/lib/supabase/client";
 import { moneyToday } from "@/features/money/ui/balance";
+import { prevMonthWindow } from "./lifeWindow";
 import { fetchCategories, fetchInboxCount, fetchRange } from "@/features/money/ui/api";
 import { monthBounds, shiftMonth } from "@/features/money/ui/insights";
 import { fetchBudgetStatus } from "@/features/money/goals/api";
@@ -25,7 +26,7 @@ export async function refreshLifeSnapshots(now: string): Promise<{ money: MoneyW
   const today = moneyToday();
   const month = today.slice(0, 7);
   const b = monthBounds(month);
-  const pb = monthBounds(shiftMonth(month, -1));
+  const pb = prevMonthWindow(today); // last month only up to today's day: all the pace comparison reads
   const [rows, prevRows, categories, budgets, toSort, inboxClearDays, questClaims, groceries] = await Promise.all([
     fetchRange(b.start, b.end),
     fetchRange(pb.start, pb.end),

@@ -1,0 +1,58 @@
+# CI (review follow-ups). Every pull request and every push to main:
+#  - check: types, unit tests, and an Expo dependency report.
+#  - db:    the database suite against a fresh local Supabase, never production.
+name: CI
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    env:
+      # The Supabase client checks these exist at import; unit tests make no requests.
+      EXPO_PUBLIC_SUPABASE_URL: https://example.supabase.co
+      EXPO_PUBLIC_SUPABASE_ANON_KEY: ci-placeholder
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 25 # same as the Mac: its npm 11 wrote the lock file, and npm 10 rejects it
+          cache: npm
+      - run: npm ci
+      - run: npx tsc --noEmit
+      - run: npm test
+      - name: Expo dependency check (report only)
+        run: npx expo install --check
+        continue-on-error: true
+
+  db:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 25 # same as the Mac: its npm 11 wrote the lock file, and npm 10 rejects it
+          cache: npm
+      - run: npm ci
+      - uses: supabase/setup-cli@v1
+        with:
+          version: latest
+      - name: Start local Supabase (database, auth and REST only)
+        run: supabase start -x realtime,storage-api,imgproxy,mailpit,postgres-meta,studio,edge-runtime,logflare,vector,supavisor
+      - name: Point the database suite at it
+        run: |
+          supabase status -o env > sb.env
+          set -a; . ./sb.env; set +a
+          {
+            echo "TEST_SUPABASE_URL=$API_URL"
+            echo "TEST_SUPABASE_ANON_KEY=$ANON_KEY"
+            echo "TEST_SERVICE_ROLE_KEY=$SERVICE_ROLE_KEY"
+            echo "TEST_DATABASE_URL=$DB_URL"
+            echo "TEST_USER_EMAIL=ci-user@example.com"
+            echo "TEST_USER_PASSWORD=ci-$(openssl rand -hex 12)"
+            echo "TEST_OTHER_PASSWORD=ci-$(openssl rand -hex 12)"
+          } >> "$GITHUB_ENV"
+      - run: npm run db:test-setup
+      - run: npm run test:db

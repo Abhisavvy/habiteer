@@ -1,6 +1,6 @@
 import { useEffect, useRef } from "react";
 import { View, Text, Pressable, StyleSheet, Animated } from "react-native";
-import { Check } from "lucide-react-native";
+import Check from "lucide-react-native/icons/check";
 import { theme } from "@/constants/theme";
 import { fonts } from "@/constants/fonts";
 import { useReduceMotion } from "@/hooks/useReduceMotion";
