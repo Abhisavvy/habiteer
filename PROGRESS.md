@@ -3063,3 +3063,214 @@ looking empty would defeat the whole point.
 4 new tests, red first. 148/148, tsc clean. NOT yet seen on device — the phone
 dropped off USB after the APK was built. The device account's habits were
 cleared so the empty state will show when it reconnects.
+
+## Money — P1a: automatic capture from bank alerts (code-complete; live DB + deploy pending)
+
+Plan: `PLAN-money.md` (GO given 2026-12-15). Design context: the "Habiteer Seasons" doc.
+Goal: every bank debit for both of us reaches Habiteer with no typing.
+
+### Why email is the primary source
+HDFC stops SMS alerts for UPI payments of ₹500 or less from 1 Jan 2027. Email
+alerts continue for every amount. 31 of the 36 debits in the sample were ₹500
+or less. So a Gmail Apps Script is the main pipe, and the MacroDroid SMS macro
+is the instant path for bigger payments. Both carry the same bank reference, so
+one payment that arrives twice is stored once.
+
+### What shipped
+- **Parser** (`src/features/money/parse/`), zero dependencies. It handles 8 HDFC
+  SMS formats and the RuPay-card alert email. It reads lakh commas, `Rs. 241`,
+  every date shape, and the card SMS's year-less `dd-mm`. Unknown formats
+  return null and are kept, not lost.
+- **Recognise first, guard second.** A recognised alert keeps only its matched
+  text, so an OTP warning in a footer cannot drop a payment or leak into the
+  database. An unrecognised message that mentions an OTP, password, passcode or
+  verification code is kept as a placeholder row with no text.
+- **Payee keys.** Email masks keep one `*` per hidden character, so
+  `******7731@ybl` keys as `mask:6:7731@ybl`. The SMS collapses the mask, so
+  `*LINE@ybl` keys as `mask:?:line@ybl`. When an SMS and an email describe one
+  payment, the more specific payee wins and the payee rule is checked again.
+- **Ledger** (money sections of `schema.ts`, `rls.sql`, `rpc.sql`): categories,
+  budgets, transactions, payee_rules, ingest_tokens, unparsed_messages. Money is
+  integer paise. `transactions` is unique on (user_id, ref, direction). Refund
+  and NEFT refs add date and amount, so a second partial refund or next month's
+  salary is never taken for a duplicate. Every row is personal in P1a;
+  `group_id` stays null until P1b ships the two-member group lock.
+- **RLS.** Transactions, payee_rules and unparsed_messages are SELECT-only for
+  clients. ingest_tokens has no client policy. Categories and budgets are
+  owner-writable with an explicit WITH CHECK (the Phase S lesson).
+- **Ingest tokens.** 64-hex random tokens; only the SHA-256 is stored; shown
+  once; max 5 active per user. `npm run money:token -- issue|list|revoke` runs
+  them from the Mac, because Google sign-in leaves no session for the SQL
+  function. `fn_ingest_touch` is service-role only.
+- **Retention.** Raw bank text is deleted after 30 days for every user. The
+  sweep runs at the start of every ingest call, before any token check, and
+  daily through pg_cron when that extension is on. Backups skip raw text and
+  token hashes.
+- **Ingest Edge Function** (`supabase/functions/ingest/`): a thin Deno adapter
+  over `src/features/money/ingest/handler.ts`, which is a pure function with the
+  store injected. It accepts JSON (Gmail) or form fields (MacroDroid). Bodies
+  over 64 KB are refused while streaming. It never returns stored data and
+  never logs a body. `npm run edge:sync` builds the bundle; `npm run
+  edge:deploy` rebuilds and deploys.
+- **Forwarders.** `forwarders/gmail-forwarder.gs` tracks sent message IDs, so
+  late-indexed mail is still sent. It retries an email three times, skips
+  permanent errors and backfills 90 days at about 100 an hour.
+  `forwarders/MACRODROID.md` has the phone macro.
+- **Sheet import.** `npm run import:sheet -- <xlsx> --map "Name=email,…"
+  --until YYYY-MM-DD [--apply]`, dry run by default. Each row goes to the
+  account of its payer. `--until` is required with `--apply`, so the sheet and
+  the alert history cannot double-count. Rows land as `source=sheet`,
+  `date_approx=true`; card-bill rows land as `transfer`. Re-runs change nothing.
+
+### Verification
+- 180 new Vitest tests green in a cloud harness on the repo's pinned Vitest
+  (4.1.10): 99 parser, 33 handler, 23 SQL, 13 sheet import, 10 Gmail script,
+  2 bundle. The Mac sandbox could not run Vitest (macOS-native node_modules)
+  or reach Supabase (proxy-blocked).
+- **The money SQL was executed, not just read.** The Drizzle-generated DDL and
+  the money sections of rls.sql and rpc.sql ran in PGlite (real Postgres) with
+  Supabase's roles, default grants and `auth.uid()` stubbed. The tests prove
+  that client inserts are refused, strangers read nothing, tokens are stored as
+  hashes only, `fn_ingest_touch` is denied to clients, the rate limit holds,
+  and the sweep clears every user's expired text.
+- The Gmail script ran in a Node VM against fake Gmail and UrlFetch services.
+- `deno check` passes. The deployed bundle ran under Deno against a stub
+  PostgREST: SMS stored; the same payment's email merged as a duplicate with
+  the better payee; unknown text kept; OTP text withheld; wrong sender
+  rejected; bad token 401; GET 405; 70 KB chunked body 413.
+- Strict `tsc` passes on all new TypeScript.
+- The import dry run read the real workbook: 19 categories, 8 budgets, 235
+  transactions, 0 skipped, refs unique.
+- Fixtures: 43 SMS and 3 emails transcribed from real screenshots. Because the
+  repo is public, digits, refs, names, small merchants, subscriptions and the
+  salary were replaced, amounts shifted and times rounded.
+
+### Independent review
+An adversarial review ran before any deploy and found 12 issues. All 12 are
+fixed with tests; `PLAN-money.md` §13 lists them. The two that mattered most:
+the OTP guard would have dropped every email alert because of the footer, and
+the 30-day deletion never ran for revoked or idle tokens.
+
+### Process notes, stated rather than glossed
+- Parser, handler and review fixes were test-first (red confirmed, then green).
+  The sheet import's first tests and code were written together, so that part
+  was not red-first.
+- `src/lib/db/__tests__/money.test.ts` (live RLS) is written but NOT yet run.
+  It needs the live database.
+
+### Pending (needs the Mac's own terminal)
+1. `npm install` (adds esbuild, exceljs).
+2. `npm run db:generate && npm run db:push && npm run db:apply-sql`.
+3. `npm test`, including the live money RLS tests.
+4. `npx supabase login`, then `npm run edge:deploy`.
+5. `npm run money:token -- issue --user-email <email> --label "<label>"`: one
+   per phone, one for Gmail.
+6. Set up the Gmail script and the MacroDroid macro.
+7. Optional: enable pg_cron in Supabase, then re-run `db:apply-sql` for the
+   daily sweep.
+8. Review the import plan, then `--apply` with `--until`.
+
+### Not in P1a
+Triage screen, payee-rule UI, "Sort the loot", household sharing and the group
+lock (P1b); the savings-account email parser (needs a sample); upcoming
+autopays.
+
+### Money P1a — live setup, 2026-12-15
+- The Supabase project had been paused for inactivity. It was restored from the dashboard; all 13 profiles were intact.
+- The six money tables were created from `drizzle/0010_pretty_galactus.sql` in one transaction (6 creates, 13 foreign keys). `goals`, `title_grants` and `trackables.why` already existed, so those statements were skipped.
+- **`db:push` warning.** `drizzle-kit push --strict --verbose` showed it would disable RLS on every table, drop every policy, drop the `weekly_leaderboard` view and drop the check constraints. Those objects come from `rls.sql`, which drizzle cannot see. `db:apply-sql` puts them back, so the old `db:push && db:apply-sql` sequence left the database open between the two steps, and fully open if the second step failed. Prefer applying the generated migration's new statements directly, or always run the two steps together.
+- `db:apply-sql` ran clean. RLS is on for every public table. `fn_ingest_touch` is not executable by `anon` or `authenticated`. pg_cron is off, so the daily sweep is not scheduled; the per-call sweep still runs.
+- Two forwarder tokens were issued for the owner's account (phone, Gmail) into `imports/forwarder-tokens.txt` (git-ignored, mode 600).
+- `npm install` under a shell with `NODE_ENV=production` removed the dev dependencies. Re-running with `NODE_ENV=development npm install --include=dev` restored them.
+- The `ingest` Edge Function is deployed. A live check returned 405 for GET, 401 with no or an unknown token, and `rejected_sender` with a real token and a non-bank sender (nothing stored). `deploy-edge.ts` now passes `--yes` and `--remote=<ref>`, because the current Supabase CLI refuses to prompt without a terminal and deprecates `--project-ref`.
+- Full suite on the Mac: 378 of 380 pass. The 2 failures are the pre-existing freeze-token level-boundary cases in `rpc.test.ts`.
+
+## Recipes — R1: what can I cook? (built and tested; not deployed)
+
+Plan: `PLAN-recipes.md` (GO 2026-12-16). The recipe model is the Gemini API free tier, because there is no Anthropic key and the free tier keeps the $0 line in `PLAN.md` §4.
+
+### What shipped
+- **Logic** (`src/features/recipes/`), dependency-free so the Edge Function bundles it:
+  - `pantry.ts` splits "onion, tomato; paneer" into chips with singular keys, and strips line breaks and quotes so an item cannot reshape the prompt;
+  - `prompt.ts` puts the rules in the system text and the pantry in the user text as a JSON array, with a JSON schema for each answer;
+  - `validate.ts` checks every answer deterministically: time cap, at most 2 missing items each optional or with a swap, any "uses" item not in the pantry counted as missing, step timers from 10 seconds to 3 hours, and diet word lists (meat, fish, egg) that the model's own claim cannot override. A safety line is required whenever meat or eggs appear;
+  - `gemini.ts` sends the key in a header (never the URL), uses the documented `responseFormat` JSON schema, and falls back once to the older fields;
+  - `handler.ts` validates input before spending a call, enforces the daily cap, retries once on a rule-breaking answer, and returns whitelisted fields only.
+- **SQL:** `pantry_items` and `recipe_prefs` are owner read-write. `recipes` are written by the function and can be read, rated, marked cooked and deleted by their owner. `recipe_usage` has no client policy. `fn_recipe_take_call` is service-role only, increments and checks in one statement, and works on IST days. Settings live in `recipe_prefs`, not `profiles`, so the level-gated profiles policy stays untouched.
+- **Edge Function** `supabase/functions/recipe/`: JWT verification stays on. It reads the user from the token and caps each user at 30 calls a day. It needs the `GEMINI_API_KEY` and `RECIPE_MODEL` secrets, and answers 503 `not_configured` without them.
+- **App:** `app/recipes.tsx` has a first-run settings sheet (diet has no default), pantry chips, cuisine and time chips, three options, the full recipe with step timers, "I cooked it", 👍/👎, and "Cook again". A "What can I cook?" card sits on Today.
+- **"I cooked it"** completes a 🍳 Cook at home habit through `fn_complete_trackable`, with no new payout path. The habit is offered from a new `COOK_AT_HOME` preset the first time, outside the six starter habits.
+- `npm run edge:deploy` now deploys both functions (`-- ingest` or `-- recipe` for one). `edge:sync` writes both bundles.
+
+### Verification
+- 59 recipe logic tests and 10 recipe SQL tests (PGlite with Supabase roles), red first. 284 harness tests and 398 tests on the Mac pass.
+- `tsc --noEmit -p .` is clean on the Mac. `deno check` passes for both functions.
+- The deployed-shape bundle ran under Deno against stand-ins for Supabase and Gemini: options returned (a chicken option filtered out for a veg diet), a full recipe saved, the third call answered 429 `daily_cap`, a bad JWT 401, a bad body 400, GET 405.
+- NOT verified on a device: the screen has not been seen on a phone yet.
+
+### Pending (needs the owner)
+1. A free Gemini API key from AI Studio, on a personal Google account with no billing.
+2. Then: apply the four new tables (from the next migration file, not `db:push`), `db:apply-sql`, `npx supabase secrets set GEMINI_API_KEY=… RECIPE_MODEL=…` (a free Flash model that AI Studio lists), `npm run edge:deploy -- recipe`, one live check, and an APK build to see the screen.
+
+### Money P1a, same night
+- Real HDFC alert emails added three templates: savings UPI debit (full UPI ID and name), UPI credit and account transfer. Newsletters and card statements are now ignored.
+- The RuPay card alert's plain text differs from the rendered email. Bold text adds asterisks on both sides of the UPI ID, and lines run together. Older alerts show the ID unmasked. The card parser now handles all of these, using a real `getPlainBody()` sample.
+- `scripts/replay-unparsed.ts` (`npm run money:replay [-- --apply]`) re-runs stored unparsed messages through the live storing step (`ingestMessage`, split out of `handleIngest`).
+- Gmail holds 539 alert emails for the last 91 days. The 90-day resend started at 00:21 IST on 16 Dec, at about 100 an hour.
+
+## Money — P1b: sort the loot (built, live in the database; app screen not yet on a device)
+
+Plan: `PLAN-money-p1b.md` (GO 2026-12-16). Card budgets from the old sheet count as spending (owner's call).
+
+### What shipped
+- **SQL** (`rpc.sql`, P1b section): `fn_file_transaction`, `fn_mark_transfer` and `fn_unfile_transactions`. They are security definer, check `auth.uid()` explicitly, lock the payment, and return every id they changed. "Always" upserts the payee rule and files the rest of the owner's inbox for that payee. `rule_created` tells undo whether to delete the rule, so undo never deletes a rule that only moved. New columns `transactions.filed_by` ('hand' | 'rule') and `filed_at`. transactions stays SELECT-only for clients.
+- **App:** `app/money.tsx` shows one unsorted payment at a time:
+  - the top 4 categories as big buttons, with More and a new-category option;
+  - "Always file *payee* here", on by default;
+  - ↔ Transfer, Skip, and an undo toast.
+  When the inbox is empty, the screen shows "Rules filed N for you this week", this month's spend per category against budgets (refunds net out), and the latest payments. A Money card on Today shows the count waiting.
+- **Pure logic** in `src/features/money/ui/derived.ts`: rupees with Indian grouping, readable payee labels, top categories, the month summary and the rules-filed count.
+
+### Verification
+- 7 RPC tests in PGlite (ownership, other users' rows and categories, anon, rule moves, undo) and 7 logic tests, red first. 298 harness tests and 405 tests on the Mac pass; `tsc` is clean.
+- The live database got migration `0011` (additive only; checked statement by statement, no `db:push`) and `db:apply-sql`. RLS is on for every table. The sorting RPCs are executable by `authenticated` only, and `fn_recipe_take_call` by `service_role` only.
+- Sheet import applied: 177 of the owner's rows (`--until 2026-09-16 --transfer none`), 17 categories, 8 budgets. 49 of the second person's rows wait for their account. 9 rows from 16 Sep onward were skipped, because the alerts cover that period; any cash payment among them is not in Habiteer.
+
+### Open
+- "Sort the loot" as a coin quest: the weekly quests already use the full 120-coin budget (40 + 30 + 50), so adding one means rebalancing. That is the owner's call.
+- The statement reconciliation needs the HDFC statement file.
+- Masked UPI ID plus name (`******7731@ybl (NAME)`, savings emails from Dec 2026) now keys as `mask:6:7731@ybl` and outranks the SMS's plain name when the two alerts of one payment merge, so rules apply to both. 9 existing rows were re-keyed before any were sorted; ingest redeployed.
+
+### Identity matching (16 Dec, overnight)
+- One payee often shows up under several IDs: a shop's card and account payments, two QR codes with one name, an SMS name and an email name. A rule now matches all of them.
+- `matchKeys()` in `parse/payeeKey.ts` gives every key for a payee, most specific first: the exact key, the masked form of a full UPI ID (what the card alert shows), and the holder's name (honorific dropped, cut to 25 characters like HDFC's SMS).
+- `transactions.match_keys text[]` stores them, with a GIN index. Ingest looks up rules on all keys; the most specific key with a rule wins. When the SMS and the email of one payment merge, the row keeps both alerts' keys.
+- The sorting functions create a rule per key, file inbox payments that share any key, and return `rules_created`. Undo deletes only those. `fn_unfile_transactions` now takes `text[]`.
+- `scripts/rekey-payees.ts` (`npm run money:rekey`) keyed the 58 stored alert payments. 42 exact keys collapse to 38 payees.
+- Live: migration `0012` (one `ADD COLUMN`, checked, no `db:push`), `db:apply-sql`, ingest redeployed. RLS is on for every table; the sorting functions are `authenticated` only. GET 405, POST without a token 401.
+
+### Statement check (built, waiting for the statement)
+- `src/features/money/statement/`: reads the HDFC "Delimited" download and the Excel download saved as .xlsx, and matches every line by UPI reference, then by amount, direction and date ±1 day on the account.
+- `npm run money:reconcile -- <file> --account NNNN --user <email> [--from YYYY-MM-DD] [--apply]` prints the missed lines and the stored payments the statement never shows. `--apply` stores missed lines as `source = 'statement'`, filed by a rule when one fits. UPI lines keep their real reference, so a late alert merges instead of doubling.
+- Tests: synthetic statements only. The real file's layout is the first thing to check when it arrives.
+
+### Safety
+- `CLAUDE.md` and `README.md` no longer tell anyone to run `db:push`. They describe the safe path: generate, read, apply only the additive statements, then `db:apply-sql`.
+
+### Verification
+- 341 harness tests (PGlite against the real SQL included) and the Mac suite pass, red first; `tsc` clean; `deno check` clean for both functions.
+
+### Gmail resend result (16 Dec, morning)
+- The resend finished around 07:45 IST. 524 payments are stored from alert emails, 16 Sep to 15 Dec: 270 card, 232 account debits, 22 credits.
+- One payment was missing. A Nov 2026 transfer email printed the destination account without the asterisk. The transfer template now accepts both forms; ingest was redeployed, and `money:replay --apply` stored it.
+- Five HDFC emails stay unparsed on purpose: they are not payments (app terms, a manager's call, a declined-payment check, biometric setup).
+- Three emails were withheld during the resend because they looked like they carried a code: two Smart Statements and one InstaAlert from 15 Oct. The statement check will show whether that one was a payment.
+- The 56 withheld placeholders from the first card run are leftovers; those emails were parsed in the resend. They expire on their own.
+- All 524 are unsorted, from 265 payees after identity matching. The top 20 payees hold 232 payments; 213 payees appear once.
+
+### Sort screen: biggest payee first (16 Dec)
+- The sort screen now orders the inbox by payee, not date. `sortByPayee()` in `ui/derived.ts` groups payments that share an identity key and shows the biggest group first. Inside a group, the payment whose tap files the most leads.
+- The "Always file … here" line shows how many payments the tap files now (`filesWith()`, which mirrors `fn_file_transaction`).
+- The inbox query loads up to 1000 rows (Supabase's default cap) and `match_keys`, because grouping needs the whole inbox.
+- On the live inbox (524), "Always" taps file 183 payments in 10 taps, 232 in 20 and 286 in 40. The first tap files 43.
+- Trade-off: sorting runs out of date order, and one-off payees collect at the end.

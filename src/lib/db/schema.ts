@@ -1,4 +1,4 @@
-import { pgTable, uuid, text, integer, timestamp, date, unique } from "drizzle-orm/pg-core";
+import { pgTable, uuid, text, integer, bigint, boolean, timestamp, date, unique, jsonb } from "drizzle-orm/pg-core";
 
 export const profiles = pgTable("profiles", {
   id: uuid("id").primaryKey(), // == auth.users.id
@@ -170,3 +170,175 @@ export const rewardContributions = pgTable("reward_contributions", {
   amount: integer("amount").notNull(),
   createdAt: timestamp("created_at").defaultNow(),
 });
+
+// ---------------------------------------------------------------------------
+// Money — P1a (PLAN-money.md). Every amount is integer paise.
+//
+// In P1a every row is personal: `group_id` exists for P1b's household sharing
+// but RLS forces it to null until the two-member group lock ships. CHECKs on
+// the text enums live in rls.sql's "money" section, like the goals CHECKs.
+// ---------------------------------------------------------------------------
+
+export const categories = pgTable("categories", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  userId: uuid("user_id").references(() => profiles.id), // personal owner
+  groupId: uuid("group_id").references(() => groups.id), // household owner (P1b)
+  name: text("name").notNull(),
+  color: text("color").notNull().default("#808080"),
+  kind: text("kind").notNull().default("expense"), // 'expense' | 'fixed' | 'saving' | 'transfer'
+  defaultVisibility: text("default_visibility").notNull().default("household"), // 'household' | 'private'
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow(),
+});
+
+export const budgets = pgTable("budgets", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  userId: uuid("user_id").references(() => profiles.id),
+  groupId: uuid("group_id").references(() => groups.id),
+  categoryId: uuid("category_id").notNull().references(() => categories.id),
+  name: text("name").notNull(),
+  amountPaise: bigint("amount_paise", { mode: "number" }).notNull(),
+  period: text("period").notNull().default("month"), // 'month' (only value in P1a)
+  kind: text("kind").notNull().default("variable"), // 'fixed' | 'variable' | 'fun'
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow(),
+});
+
+/**
+ * One row per real movement of money. Written only by the ingest Edge Function
+ * (service role) and, from P1b, by triage RPCs — never directly by a client.
+ *
+ * Unique on (user_id, ref, direction): the SMS and the email for one payment
+ * collapse to one row, while a refund (which carries the ORIGINAL payment's
+ * ref) lands as a second row because its direction differs.
+ */
+export const transactions = pgTable(
+  "transactions",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: uuid("user_id").notNull().references(() => profiles.id),
+    groupId: uuid("group_id").references(() => groups.id),
+    direction: text("direction").notNull(), // 'debit' | 'credit'
+    amountPaise: bigint("amount_paise", { mode: "number" }).notNull(),
+    occurredOn: date("occurred_on").notNull(), // IST calendar date
+    dateApprox: boolean("date_approx").notNull().default(false), // true for sheet imports
+    instrument: text("instrument").notNull(), // 'account' | 'card' | 'cash' | 'unknown'
+    last4: text("last4"),
+    channel: text("channel").notNull(), // 'upi' | 'upi_mandate' | 'card_upi' | 'neft' | 'card_refund' | 'manual' | 'sheet'
+    payeeRaw: text("payee_raw").notNull().default(""),
+    payeeKey: text("payee_key").notNull().default(""),
+    categoryId: uuid("category_id").references(() => categories.id),
+    status: text("status").notNull().default("inbox"), // 'inbox' | 'confirmed' | 'transfer' | 'ignored'
+    visibility: text("visibility").notNull().default("private"), // 'private' | 'household'
+    source: text("source").notNull(), // 'sms' | 'email' | 'sheet' | 'statement' | 'manual'
+    ref: text("ref").notNull(),
+    refundOfRef: text("refund_of_ref"),
+    note: text("note"),
+    paidByLabel: text("paid_by_label"), // free-text payer from the old sheet ("Sam"); null for forwarded alerts
+    rawBody: text("raw_body"), // kept for re-parsing, wiped at raw_expires_at
+    rawExpiresAt: timestamp("raw_expires_at", { withTimezone: true }),
+    receivedAt: timestamp("received_at", { withTimezone: true }),
+    matchKeys: text("match_keys").array(), // every key identifying the payee, most specific first (matchKeys())
+    filedBy: text("filed_by"), // 'hand' | 'rule' when sorted in the app (P1b); null otherwise
+    filedAt: timestamp("filed_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow(),
+  },
+  (t) => ({ oncePerRef: unique().on(t.userId, t.ref, t.direction) })
+);
+
+export const payeeRules = pgTable(
+  "payee_rules",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: uuid("user_id").references(() => profiles.id),
+    groupId: uuid("group_id").references(() => groups.id),
+    matchKey: text("match_key").notNull(), // a payeeKey(): "mask:6:7731@ybl", "name:zepto", ...
+    categoryId: uuid("category_id").references(() => categories.id),
+    isTransfer: boolean("is_transfer").notNull().default(false),
+    hits: integer("hits").notNull().default(0),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow(),
+  },
+  (t) => ({ oncePerKey: unique().on(t.userId, t.matchKey) })
+);
+
+/**
+ * Forwarder credentials (one per phone, one for the Gmail script). Only the
+ * SHA-256 of the token is stored; the plaintext is shown once at issue time.
+ * No client policy at all — reads go through fn_list_ingest_tokens, which
+ * never returns the hash. window_* back the per-token hourly rate limit.
+ */
+export const ingestTokens = pgTable("ingest_tokens", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  userId: uuid("user_id").notNull().references(() => profiles.id),
+  label: text("label").notNull(),
+  tokenHash: text("token_hash").notNull().unique(),
+  windowStart: timestamp("window_start", { withTimezone: true }),
+  windowCount: integer("window_count").notNull().default(0),
+  lastUsedAt: timestamp("last_used_at", { withTimezone: true }),
+  revokedAt: timestamp("revoked_at", { withTimezone: true }),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow(),
+});
+
+/** Bank messages no parser understood yet. Re-parsed when a parser lands; deleted at expires_at. */
+export const unparsedMessages = pgTable("unparsed_messages", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  userId: uuid("user_id").notNull().references(() => profiles.id),
+  source: text("source").notNull(), // 'sms' | 'email'
+  sender: text("sender").notNull(),
+  body: text("body").notNull(),
+  receivedAt: timestamp("received_at", { withTimezone: true }),
+  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow(),
+});
+
+// ---------------------------------------------------------------------------
+// Recipes — R1 (PLAN-recipes.md). Personal only; RLS and checks in rls.sql.
+// ---------------------------------------------------------------------------
+
+/** What is in the kitchen. name_key is the lower-cased singular form, for dedupe. */
+export const pantryItems = pgTable(
+  "pantry_items",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: uuid("user_id").notNull().references(() => profiles.id),
+    name: text("name").notNull(),
+    nameKey: text("name_key").notNull(),
+    source: text("source").notNull().default("manual"), // 'manual' | 'photo' | 'order'
+    lastSeenAt: timestamp("last_seen_at", { withTimezone: true }).defaultNow(),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow(),
+  },
+  (t) => ({ onePerItem: unique().on(t.userId, t.nameKey) }),
+);
+
+/** Full recipes the model wrote, saved so "Cook again" needs no new call. Written by the Edge Function only. */
+export const recipes = pgTable("recipes", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  userId: uuid("user_id").notNull().references(() => profiles.id),
+  title: text("title").notNull(),
+  cuisine: text("cuisine").notNull(),
+  minutes: integer("minutes").notNull(),
+  body: jsonb("body").notNull(), // the validated Recipe
+  rating: integer("rating").notNull().default(0), // -1 | 0 | 1
+  cookedCount: integer("cooked_count").notNull().default(0),
+  lastCookedOn: date("last_cooked_on"),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow(),
+});
+
+/** Per-person settings for recipes. cook_trackable_id links "I cooked it" to a habit. */
+export const recipePrefs = pgTable("recipe_prefs", {
+  userId: uuid("user_id").primaryKey().references(() => profiles.id),
+  diet: text("diet").notNull(), // 'veg' | 'egg' | 'nonveg'
+  spice: text("spice").notNull().default("medium"), // 'mild' | 'medium' | 'hot'
+  servings: integer("servings").notNull().default(2),
+  cookTrackableId: uuid("cook_trackable_id").references(() => trackables.id),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow(),
+});
+
+/** Model calls per person per IST day, for the daily cap. Service role only. */
+export const recipeUsage = pgTable(
+  "recipe_usage",
+  {
+    userId: uuid("user_id").notNull().references(() => profiles.id),
+    day: date("day").notNull(),
+    calls: integer("calls").notNull().default(0),
+  },
+  (t) => ({ onePerDay: unique().on(t.userId, t.day) }),
+);

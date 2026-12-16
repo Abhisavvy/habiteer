@@ -22,7 +22,9 @@ Gamified habit + task tracker. Expo (React Native) client + Supabase backend. An
 
 ## Commands
 - `npm test` — gamification tests
-- `npm run db:generate && npm run db:push` — Drizzle migrations (then run `src/lib/db/rls.sql` in the Supabase SQL editor)
+- `npm run db:generate` — writes the next `drizzle/00NN_*.sql` migration from `schema.ts`. Read it before applying it.
+- Apply a migration by running only its additive statements (`CREATE TABLE`, `ADD COLUMN`, `CREATE INDEX`, `ADD CONSTRAINT`) against `DATABASE_URL` in one transaction. Then run `npm run db:apply-sql` (constants, `rls.sql`, `rpc.sql`).
+- **Never run `npm run db:push` (`drizzle-kit push`).** On this schema it disables RLS on every table, drops every policy, drops the `weekly_leaderboard` view and drops the check constraints. Treat a push as a breaking incident.
 - `npx expo start` — dev server (press `a` for Android)
 
 ## Scope guard

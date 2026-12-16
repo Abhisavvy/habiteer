@@ -997,3 +997,329 @@ grant execute on function public.fn_create_pledge(uuid, int, date, date, int) to
 grant execute on function public.fn_bank_goal_checkpoint(uuid) to authenticated;
 grant execute on function public.fn_settle_goal(uuid) to authenticated;
 grant execute on function public.fn_abandon_pledge(uuid) to authenticated;
+
+-- =========================================================================
+-- Money — P1a: forwarder credentials (PLAN-money.md §6).
+--
+-- A forwarder (MacroDroid on a phone, the Gmail Apps Script) authenticates
+-- to the ingest Edge Function with a long random token. Only its SHA-256 is
+-- stored, so a database leak does not leak working tokens; the plaintext is
+-- returned exactly once, at issue time. Tokens use only built-ins
+-- (gen_random_uuid, sha256), so no extension is needed.
+-- =========================================================================
+
+create or replace function public.fn_issue_ingest_token(p_label text)
+returns text
+language plpgsql
+security definer
+set search_path = public, pg_catalog
+as $$
+declare
+  v_label  text := trim(coalesce(p_label, ''));
+  v_active int;
+  v_token  text;
+begin
+  if auth.uid() is null then
+    raise exception 'not signed in';
+  end if;
+  if length(v_label) = 0 or length(v_label) > 60 then
+    raise exception 'label must be 1-60 characters';
+  end if;
+
+  select count(*) into v_active
+    from ingest_tokens where user_id = auth.uid() and revoked_at is null;
+  if v_active >= 5 then
+    raise exception 'too many active ingest tokens (max 5); revoke one first';
+  end if;
+
+  -- Two v4 UUIDs = 244 random bits, as 64 hex characters.
+  v_token := replace(gen_random_uuid()::text, '-', '') || replace(gen_random_uuid()::text, '-', '');
+  insert into ingest_tokens (user_id, label, token_hash)
+  values (auth.uid(), v_label, encode(sha256(convert_to(v_token, 'UTF8')), 'hex'));
+  return v_token;
+end;
+$$;
+
+create or replace function public.fn_list_ingest_tokens()
+returns table (id uuid, label text, created_at timestamptz, last_used_at timestamptz, revoked_at timestamptz)
+language sql
+stable
+security definer
+set search_path = public, pg_catalog
+as $$
+  select t.id, t.label, t.created_at, t.last_used_at, t.revoked_at
+    from ingest_tokens t
+   where t.user_id = auth.uid()
+   order by t.created_at desc;
+$$;
+
+create or replace function public.fn_revoke_ingest_token(p_id uuid)
+returns void
+language plpgsql
+security definer
+set search_path = public, pg_catalog
+as $$
+begin
+  update ingest_tokens set revoked_at = now()
+   where id = p_id and user_id = auth.uid() and revoked_at is null;
+  if not found then
+    raise exception 'ingest token not found';
+  end if;
+end;
+$$;
+
+/**
+ * Deletes raw bank text past its 30-day window, for EVERY user: unparsed
+ * messages, and transactions.raw_body. Runs at the start of every ingest call
+ * (whatever the token's state), and daily through pg_cron when that extension
+ * is enabled (see the end of this section). Service role only.
+ */
+create or replace function public.fn_money_retention_sweep()
+returns void
+language plpgsql
+security definer
+set search_path = public, pg_catalog
+as $$
+begin
+  delete from unparsed_messages where expires_at < now();
+  update transactions set raw_body = null, raw_expires_at = null
+   where raw_expires_at is not null and raw_expires_at < now();
+end;
+$$;
+
+/**
+ * Service role only — called by the ingest Edge Function once per request.
+ * Runs the retention sweep first, then resolves a token hash to its owner and
+ * enforces the hourly rate limit in one locked step.
+ * Returns {status: 'ok', user_id} | {status: 'unknown' | 'revoked' | 'limited'}.
+ */
+create or replace function public.fn_ingest_touch(p_token_hash text, p_limit_per_hour int)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public, pg_catalog
+as $$
+declare
+  v_tok ingest_tokens;
+begin
+  perform public.fn_money_retention_sweep();
+
+  select * into v_tok from ingest_tokens where token_hash = p_token_hash for update;
+  if not found then
+    return jsonb_build_object('status', 'unknown');
+  end if;
+  if v_tok.revoked_at is not null then
+    return jsonb_build_object('status', 'revoked');
+  end if;
+
+  if v_tok.window_start is null or v_tok.window_start < now() - interval '1 hour' then
+    update ingest_tokens set window_start = now(), window_count = 1, last_used_at = now() where id = v_tok.id;
+  elsif v_tok.window_count >= p_limit_per_hour then
+    return jsonb_build_object('status', 'limited');
+  else
+    update ingest_tokens set window_count = window_count + 1, last_used_at = now() where id = v_tok.id;
+  end if;
+
+  return jsonb_build_object('status', 'ok', 'user_id', v_tok.user_id);
+end;
+$$;
+
+grant execute on function public.fn_issue_ingest_token(text) to authenticated;
+grant execute on function public.fn_list_ingest_tokens() to authenticated;
+grant execute on function public.fn_revoke_ingest_token(uuid) to authenticated;
+-- Postgres grants EXECUTE to PUBLIC by default and Supabase adds anon and
+-- authenticated through default privileges, so this one is closed explicitly.
+revoke execute on function public.fn_ingest_touch(text, int) from public, anon, authenticated;
+grant execute on function public.fn_ingest_touch(text, int) to service_role;
+revoke execute on function public.fn_money_retention_sweep() from public, anon, authenticated;
+grant execute on function public.fn_money_retention_sweep() to service_role;
+
+-- Daily sweep, so raw text expires even when nothing is being forwarded.
+-- Only if pg_cron is enabled (Supabase dashboard -> Database -> Extensions);
+-- without it, the per-request sweep above still runs. cron.schedule replaces
+-- a job of the same name, so re-applying this file is safe.
+do $$
+begin
+  if exists (select 1 from pg_extension where extname = 'pg_cron') then
+    perform cron.schedule('money-retention-sweep', '17 3 * * *', 'select public.fn_money_retention_sweep()');
+  end if;
+end;
+$$;
+
+-- =========================================================================
+-- Money — P1b: sorting the inbox (PLAN-money-p1b.md §5).
+--
+-- transactions stays SELECT-only for clients; these are the only write paths.
+-- Each checks auth.uid() explicitly (security definer bypasses RLS), locks
+-- the payment it was given, and with p_remember upserts the payee rule and
+-- applies it to the rest of the owner's inbox for that payee. They return
+-- every id they changed and every rule key they created, so undo puts back
+-- exactly those payments and deletes only rules the filing made. Payments
+-- match by any shared identity key (match_keys), so one sort covers a shop's
+-- card and account payments, its other QR codes, and its SMS name.
+-- =========================================================================
+-- A payment's identity keys: match_keys (most specific first), or just its
+-- payee_key for rows stored before match_keys existed.
+create or replace function public.fn_file_transaction(p_id uuid, p_category_id uuid, p_remember boolean)
+returns jsonb
+language plpgsql
+volatile
+security definer
+set search_path = public
+as $$
+declare
+  v_uid     uuid := auth.uid();
+  v_keys    text[];
+  v_ids     uuid[];
+  v_more    uuid[];
+  v_created text[] := '{}';
+  v_new     boolean;
+  k         text;
+begin
+  if v_uid is null then raise exception 'not signed in'; end if;
+  select coalesce(nullif(match_keys, '{}'), case when payee_key <> '' then array[payee_key] else '{}'::text[] end)
+    into v_keys from transactions where id = p_id and user_id = v_uid for update;
+  if not found then raise exception 'transaction not found'; end if;
+  if not exists (select 1 from categories where id = p_category_id and user_id = v_uid and kind <> 'transfer') then
+    raise exception 'category not found';
+  end if;
+
+  update transactions set status = 'confirmed', category_id = p_category_id, filed_by = 'hand', filed_at = now()
+    where id = p_id;
+  v_ids := array[p_id];
+
+  if p_remember and cardinality(v_keys) > 0 then
+    foreach k in array v_keys loop
+      insert into payee_rules (user_id, match_key, category_id, is_transfer)
+        values (v_uid, k, p_category_id, false)
+        on conflict (user_id, match_key) do update set category_id = excluded.category_id, is_transfer = false
+        returning (xmax = 0) into v_new; -- true when inserted, false when an existing rule moved
+      if v_new then v_created := v_created || k; end if;
+    end loop;
+    with filed as (
+      update transactions set status = 'confirmed', category_id = p_category_id, filed_by = 'rule', filed_at = now()
+        where user_id = v_uid and status = 'inbox' and id <> p_id
+          and (match_keys && v_keys or payee_key = any(v_keys))
+        returning id
+    )
+    select coalesce(array_agg(id), '{}') into v_more from filed;
+    v_ids := v_ids || v_more;
+    return jsonb_build_object('filed_ids', to_jsonb(v_ids), 'rule', true, 'rules_created', to_jsonb(v_created));
+  end if;
+  return jsonb_build_object('filed_ids', to_jsonb(v_ids), 'rule', false, 'rules_created', '[]'::jsonb);
+end;
+$$;
+
+create or replace function public.fn_mark_transfer(p_id uuid, p_remember boolean)
+returns jsonb
+language plpgsql
+volatile
+security definer
+set search_path = public
+as $$
+declare
+  v_uid     uuid := auth.uid();
+  v_keys    text[];
+  v_ids     uuid[];
+  v_more    uuid[];
+  v_created text[] := '{}';
+  v_new     boolean;
+  k         text;
+begin
+  if v_uid is null then raise exception 'not signed in'; end if;
+  select coalesce(nullif(match_keys, '{}'), case when payee_key <> '' then array[payee_key] else '{}'::text[] end)
+    into v_keys from transactions where id = p_id and user_id = v_uid for update;
+  if not found then raise exception 'transaction not found'; end if;
+
+  update transactions set status = 'transfer', category_id = null, filed_by = 'hand', filed_at = now()
+    where id = p_id;
+  v_ids := array[p_id];
+
+  if p_remember and cardinality(v_keys) > 0 then
+    foreach k in array v_keys loop
+      insert into payee_rules (user_id, match_key, category_id, is_transfer)
+        values (v_uid, k, null, true)
+        on conflict (user_id, match_key) do update set category_id = null, is_transfer = true
+        returning (xmax = 0) into v_new;
+      if v_new then v_created := v_created || k; end if;
+    end loop;
+    with filed as (
+      update transactions set status = 'transfer', category_id = null, filed_by = 'rule', filed_at = now()
+        where user_id = v_uid and status = 'inbox' and id <> p_id
+          and (match_keys && v_keys or payee_key = any(v_keys))
+        returning id
+    )
+    select coalesce(array_agg(id), '{}') into v_more from filed;
+    v_ids := v_ids || v_more;
+    return jsonb_build_object('filed_ids', to_jsonb(v_ids), 'rule', true, 'rules_created', to_jsonb(v_created));
+  end if;
+  return jsonb_build_object('filed_ids', to_jsonb(v_ids), 'rule', false, 'rules_created', '[]'::jsonb);
+end;
+$$;
+
+-- Undo: puts the owner's given payments back in the inbox and drops the
+-- rules the filing created. Other people's ids and rules are untouched.
+drop function if exists public.fn_unfile_transactions(uuid[], text);
+create or replace function public.fn_unfile_transactions(p_ids uuid[], p_rule_keys text[])
+returns int
+language plpgsql
+volatile
+security definer
+set search_path = public
+as $$
+declare
+  v_uid uuid := auth.uid();
+  v_n   int;
+begin
+  if v_uid is null then raise exception 'not signed in'; end if;
+  update transactions set status = 'inbox', category_id = null, filed_by = null, filed_at = null
+    where user_id = v_uid and id = any(p_ids);
+  get diagnostics v_n = row_count;
+  if cardinality(p_rule_keys) > 0 then
+    delete from payee_rules where user_id = v_uid and match_key = any(p_rule_keys);
+  end if;
+  return v_n;
+end;
+$$;
+
+revoke execute on function public.fn_file_transaction(uuid, uuid, boolean) from public, anon;
+revoke execute on function public.fn_mark_transfer(uuid, boolean) from public, anon;
+revoke execute on function public.fn_unfile_transactions(uuid[], text[]) from public, anon;
+grant execute on function public.fn_file_transaction(uuid, uuid, boolean) to authenticated;
+grant execute on function public.fn_mark_transfer(uuid, boolean) to authenticated;
+grant execute on function public.fn_unfile_transactions(uuid[], text[]) to authenticated;
+
+-- =========================================================================
+-- Recipes — R1: daily call cap (PLAN-recipes.md §7).
+--
+-- Counts one model call for p_user on today's IST date and says whether it
+-- is allowed. The increment and the limit check are one statement, so two
+-- concurrent calls cannot both take the last slot. Rows older than a week are
+-- cleared as it goes. Service role only: the Edge Function calls it after it
+-- has resolved the caller from their JWT.
+-- =========================================================================
+create or replace function public.fn_recipe_take_call(p_user uuid, p_limit int)
+returns boolean
+language plpgsql
+volatile
+security definer
+set search_path = public
+as $$
+declare
+  v_day   date := (now() at time zone 'Asia/Kolkata')::date;
+  v_calls int;
+begin
+  delete from recipe_usage where day < v_day - 7;
+
+  insert into recipe_usage as u (user_id, day, calls)
+  values (p_user, v_day, 1)
+  on conflict (user_id, day) do update set calls = u.calls + 1
+    where u.calls < p_limit
+  returning calls into v_calls;
+
+  return v_calls is not null;
+end;
+$$;
+
+revoke execute on function public.fn_recipe_take_call(uuid, int) from public, anon, authenticated;
+grant execute on function public.fn_recipe_take_call(uuid, int) to service_role;

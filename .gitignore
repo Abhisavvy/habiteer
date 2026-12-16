@@ -11,3 +11,12 @@ dist/
 
 # Local DB backups (contain user data — never commit)
 backups/
+
+# Money: bank exports and spreadsheets hold personal financial data — never commit.
+*.xlsx
+*.xls
+imports/
+
+# Supabase CLI working state
+supabase/.temp/
+supabase/.branches/

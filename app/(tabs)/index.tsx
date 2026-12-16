@@ -6,6 +6,7 @@ import { useAddAction } from "@/features/navigation/addAction";
 import { theme } from "@/constants/theme";
 import { fonts } from "@/constants/fonts";
 import { useTrackablesQuery, useCreateTrackable, useUpdateTrackable, useArchiveTrackable } from "@/features/trackables/useTrackables";
+import { useInboxCountQuery } from "@/features/money/ui/useMoney";
 import { filterDueToday, today } from "@/features/trackables/today";
 import { TrackableCard } from "@/features/trackables/components/TrackableCard";
 import { TrackablePanel } from "@/features/trackables/components/TrackablePanel";
@@ -45,6 +46,7 @@ type PanelState = { mode: "add" } | { mode: "edit"; trackable: Trackable } | nul
 
 export default function Home() {
   const { data: trackables, isLoading, error, refetch: refetchTrackables } = useTrackablesQuery();
+  const { data: moneyInbox } = useInboxCountQuery();
   const { data: completions, refetch: refetchCompletions } = useCompletionsQuery();
   const { data: profile } = useProfileQuery();
   const { data: coinBalance } = useCoinBalanceQuery();
@@ -303,6 +305,31 @@ export default function Home() {
           })}
         </View>
 
+        {/* Money (PLAN-money-p1b.md): the sort count lives on Today, the
+            screen people actually open, so the inbox never quietly piles up. */}
+        {!isLoading && !error && (
+          <HardShadow style={styles.cookCard} onPress={() => router.push("/money")} aria-label="Money">
+            <Text style={styles.cookEmoji}>💸</Text>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.cookTitle}>Money</Text>
+              <Text style={styles.cookBody}>
+                {moneyInbox ? `${moneyInbox} payment${moneyInbox === 1 ? "" : "s"} to sort` : "All sorted. See this month's spending."}
+              </Text>
+            </View>
+          </HardShadow>
+        )}
+
+        {/* Recipes (PLAN-recipes.md): one tap from Today, since cooking at
+            home is where the Body and Money campaigns meet. */}
+        {!isLoading && !error && (
+          <HardShadow style={styles.cookCard} onPress={() => router.push("/recipes")} aria-label="What can I cook?">
+            <Text style={styles.cookEmoji}>🍳</Text>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.cookTitle}>What can I cook?</Text>
+              <Text style={styles.cookBody}>Turn what's in your kitchen into a dish.</Text>
+            </View>
+          </HardShadow>
+        )}
       </ScrollView>
 
       {panel?.mode === "add" && (
@@ -510,5 +537,23 @@ const styles = StyleSheet.create({
     shadowRadius: 0,
     elevation: 3,
   },
+  cookCard: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+    padding: 14,
+    backgroundColor: theme.color.surface,
+    borderWidth: theme.border,
+    borderColor: theme.color.ink,
+    borderRadius: theme.radius,
+    shadowColor: theme.color.ink,
+    shadowOffset: { width: 4, height: 4 },
+    shadowOpacity: 1,
+    shadowRadius: 0,
+    elevation: 4,
+  },
+  cookEmoji: { fontSize: 28 },
+  cookTitle: { fontSize: 16, color: theme.color.ink, fontFamily: fonts.display700 },
+  cookBody: { fontSize: 12.5, color: "rgba(36,27,51,0.6)", fontFamily: fonts.display600, marginTop: 1 },
   emptyBtnText: { color: "#fff", fontWeight: "700", fontSize: 14, fontFamily: fonts.display700 },
 });

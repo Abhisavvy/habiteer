@@ -26,10 +26,21 @@ const c = new Client({ connectionString: process.env.DATABASE_URL });
     await c.query(`select tablename from pg_tables where schemaname = 'public' order by tablename`)
   ).rows.map((r: { tablename: string }) => r.tablename);
 
+  // Money: raw bank text is deleted after 30 days in the database, so a backup
+  // must not keep it forever. unparsed_messages is transient by design and is
+  // skipped; transactions keep everything except raw_body; ingest tokens keep
+  // their labels but never their hashes (reissue tokens after a restore).
+  const SKIP = new Set(["unparsed_messages"]);
+  const SELECT: Record<string, string> = {
+    transactions: `select *, null as raw_body, null as raw_expires_at from public."transactions"`,
+    ingest_tokens: `select id, user_id, label, created_at, last_used_at, revoked_at from public."ingest_tokens"`,
+  };
+
   const dump: Record<string, unknown[]> = {};
   let total = 0;
   for (const t of tables) {
-    const { rows } = await c.query(`select * from public."${t}"`);
+    if (SKIP.has(t)) continue;
+    const { rows } = await c.query(SELECT[t] ?? `select * from public."${t}"`);
     dump[t] = rows;
     total += rows.length;
   }

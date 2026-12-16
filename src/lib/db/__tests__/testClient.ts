@@ -473,3 +473,14 @@ export async function hasTitleGrant(titleId: string): Promise<boolean> {
     return rows.length > 0;
   });
 }
+
+/**
+ * Money P1a seeding: run one statement as the database owner (bypasses RLS).
+ * Same rule as every seeder here — reach the state a test needs, never perform
+ * the behaviour under test.
+ */
+export async function adminQuery(sql: string, params: unknown[] = []) {
+  return admin((c) => c.query(sql, params));
+}
+
+export { testUserId };

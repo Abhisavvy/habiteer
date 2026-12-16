@@ -38,3 +38,12 @@ describe("STARTER_HABITS", () => {
     expect(STARTER_HABITS.some((p) => p.goalType === "reduce")).toBe(true);
   });
 });
+
+describe("COOK_AT_HOME preset (recipes)", () => {
+  it("pays what its difficulty pays, and is not one of the six starter habits", async () => {
+    const { COOK_AT_HOME, STARTER_HABITS, presetToFormValues } = await import("../presets");
+    const { DIFFICULTY_BASE } = await import("@/features/gamification/constants");
+    expect(presetToFormValues(COOK_AT_HOME).coinValue).toBe(DIFFICULTY_BASE[COOK_AT_HOME.difficulty]);
+    expect(STARTER_HABITS.map((h) => h.name)).not.toContain(COOK_AT_HOME.name);
+  });
+});

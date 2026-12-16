@@ -400,3 +400,171 @@ alter table title_grants enable row level security;
 drop policy if exists "own title grants" on title_grants;
 create policy "own title grants" on title_grants for select
   using (user_id = auth.uid());
+
+-- =========================================================================
+-- Money — P1a (PLAN-money.md)
+--
+-- Every money row is personal in P1a. group_id is forced to null on every
+-- client-writable table until P1b ships household sharing together with the
+-- two-member group lock: fn_join_group has no member cap, so a leaked invite
+-- code would otherwise expose household spending to a stranger.
+--
+-- transactions, payee_rules and unparsed_messages are SELECT-only for
+-- clients. They are written by the ingest Edge Function (service role,
+-- bypasses RLS) and, from P1b, by triage RPCs. ingest_tokens has NO client
+-- policy at all: the only read path is fn_list_ingest_tokens, which never
+-- returns token_hash.
+-- =========================================================================
+alter table categories        enable row level security;
+alter table budgets           enable row level security;
+alter table transactions      enable row level security;
+alter table payee_rules       enable row level security;
+alter table ingest_tokens     enable row level security;
+alter table unparsed_messages enable row level security;
+
+drop policy if exists "own categories"        on categories;
+drop policy if exists "own budgets"           on budgets;
+drop policy if exists "own transactions"      on transactions;
+drop policy if exists "own payee rules"       on payee_rules;
+drop policy if exists "own unparsed messages" on unparsed_messages;
+
+-- WITH CHECK is explicit on purpose: a FOR ALL policy without it reuses
+-- USING as the write check, which is how Phase S's coin mint happened.
+create policy "own categories" on categories for all
+  using (user_id = auth.uid())
+  with check (user_id = auth.uid() and group_id is null);
+
+create policy "own budgets" on budgets for all
+  using (user_id = auth.uid())
+  with check (
+    user_id = auth.uid()
+    and group_id is null
+    and category_id in (select c.id from categories c where c.user_id = auth.uid())
+  );
+
+create policy "own transactions"      on transactions      for select using (user_id = auth.uid());
+create policy "own payee rules"       on payee_rules       for select using (user_id = auth.uid());
+create policy "own unparsed messages" on unparsed_messages for select using (user_id = auth.uid());
+
+-- Enum and range CHECKs (drizzle's DSL can't express them; same pattern as goals).
+alter table categories drop constraint if exists categories_kind_valid;
+alter table categories add constraint categories_kind_valid
+  check (kind in ('expense', 'fixed', 'saving', 'transfer'));
+alter table categories drop constraint if exists categories_visibility_valid;
+alter table categories add constraint categories_visibility_valid
+  check (default_visibility in ('household', 'private'));
+alter table categories drop constraint if exists categories_has_owner;
+alter table categories add constraint categories_has_owner
+  check (user_id is not null or group_id is not null);
+
+alter table budgets drop constraint if exists budgets_amount_positive;
+alter table budgets add constraint budgets_amount_positive check (amount_paise > 0);
+alter table budgets drop constraint if exists budgets_period_valid;
+alter table budgets add constraint budgets_period_valid check (period in ('month'));
+alter table budgets drop constraint if exists budgets_kind_valid;
+alter table budgets add constraint budgets_kind_valid check (kind in ('fixed', 'variable', 'fun'));
+
+alter table transactions drop constraint if exists transactions_amount_positive;
+alter table transactions add constraint transactions_amount_positive check (amount_paise > 0);
+alter table transactions drop constraint if exists transactions_direction_valid;
+alter table transactions add constraint transactions_direction_valid
+  check (direction in ('debit', 'credit'));
+alter table transactions drop constraint if exists transactions_instrument_valid;
+alter table transactions add constraint transactions_instrument_valid
+  check (instrument in ('account', 'card', 'cash', 'unknown'));
+alter table transactions drop constraint if exists transactions_channel_valid;
+alter table transactions add constraint transactions_channel_valid
+  check (channel in ('upi', 'upi_mandate', 'card_upi', 'neft', 'card_refund', 'manual', 'sheet'));
+alter table transactions drop constraint if exists transactions_status_valid;
+alter table transactions add constraint transactions_status_valid
+  check (status in ('inbox', 'confirmed', 'transfer', 'ignored'));
+alter table transactions drop constraint if exists transactions_visibility_valid;
+alter table transactions add constraint transactions_visibility_valid
+  check (visibility in ('private', 'household'));
+alter table transactions drop constraint if exists transactions_source_valid;
+alter table transactions add constraint transactions_source_valid
+  check (source in ('sms', 'email', 'sheet', 'statement', 'manual'));
+alter table transactions drop constraint if exists transactions_last4_shape;
+alter table transactions add constraint transactions_last4_shape
+  check (last4 is null or last4 ~ '^[0-9]{4}$');
+
+alter table unparsed_messages drop constraint if exists unparsed_source_valid;
+alter table unparsed_messages add constraint unparsed_source_valid check (source in ('sms', 'email'));
+
+create index if not exists transactions_user_occurred_idx on transactions (user_id, occurred_on desc);
+create index if not exists transactions_user_status_idx   on transactions (user_id, status);
+-- The retention sweep runs on every ingest call; these keep it an index scan.
+create index if not exists transactions_raw_expiry_idx on transactions (raw_expires_at) where raw_expires_at is not null;
+create index if not exists unparsed_expiry_idx         on unparsed_messages (expires_at);
+
+-- Money — P1b: who sorted a payment. 'hand' = tapped in the sort screen,
+-- 'rule' = filed by a payee rule from the sort screen. Ingest-time rule
+-- filing leaves it null (status and category already say it was filed).
+alter table transactions drop constraint if exists transactions_filed_by_valid;
+alter table transactions add constraint transactions_filed_by_valid
+  check (filed_by is null or filed_by in ('hand', 'rule'));
+create index if not exists transactions_inbox_idx on transactions (user_id, payee_key) where status = 'inbox';
+create index if not exists transactions_match_keys_idx on transactions using gin (match_keys);
+
+-- =========================================================================
+-- Recipes — R1 (PLAN-recipes.md)
+--
+-- Personal only. pantry_items and recipe_prefs are owner read-write.
+-- recipes are written by the recipe Edge Function (service role); the owner
+-- can read, rate, mark cooked and delete them. recipe_usage has NO client
+-- policy: only fn_recipe_take_call touches it. Every write policy carries an
+-- explicit WITH CHECK (the Phase S lesson).
+-- =========================================================================
+alter table pantry_items enable row level security;
+alter table recipes      enable row level security;
+alter table recipe_prefs enable row level security;
+alter table recipe_usage enable row level security;
+
+drop policy if exists "own pantry"         on pantry_items;
+drop policy if exists "own recipes read"   on recipes;
+drop policy if exists "own recipes update" on recipes;
+drop policy if exists "own recipes delete" on recipes;
+drop policy if exists "own recipe prefs"   on recipe_prefs;
+
+create policy "own pantry" on pantry_items for all
+  using (user_id = auth.uid())
+  with check (user_id = auth.uid());
+
+create policy "own recipes read"   on recipes for select using (user_id = auth.uid());
+create policy "own recipes update" on recipes for update
+  using (user_id = auth.uid())
+  with check (user_id = auth.uid());
+create policy "own recipes delete" on recipes for delete using (user_id = auth.uid());
+
+-- The linked habit must be the owner's own (trackables RLS hides others' rows from the subquery).
+create policy "own recipe prefs" on recipe_prefs for all
+  using (user_id = auth.uid())
+  with check (
+    user_id = auth.uid()
+    and (cook_trackable_id is null or cook_trackable_id in (select t.id from trackables t where t.user_id = auth.uid()))
+  );
+
+alter table pantry_items drop constraint if exists pantry_items_name_len;
+alter table pantry_items add constraint pantry_items_name_len check (char_length(name) between 1 and 40);
+alter table pantry_items drop constraint if exists pantry_items_source_valid;
+alter table pantry_items add constraint pantry_items_source_valid check (source in ('manual', 'photo', 'order'));
+
+alter table recipes drop constraint if exists recipes_rating_valid;
+alter table recipes add constraint recipes_rating_valid check (rating in (-1, 0, 1));
+alter table recipes drop constraint if exists recipes_cooked_count_valid;
+alter table recipes add constraint recipes_cooked_count_valid check (cooked_count >= 0);
+alter table recipes drop constraint if exists recipes_minutes_valid;
+alter table recipes add constraint recipes_minutes_valid check (minutes between 1 and 45);
+alter table recipes drop constraint if exists recipes_title_len;
+alter table recipes add constraint recipes_title_len check (char_length(title) between 1 and 80);
+alter table recipes drop constraint if exists recipes_body_size;
+alter table recipes add constraint recipes_body_size check (pg_column_size(body) <= 16384);
+
+alter table recipe_prefs drop constraint if exists recipe_prefs_diet_valid;
+alter table recipe_prefs add constraint recipe_prefs_diet_valid check (diet in ('veg', 'egg', 'nonveg'));
+alter table recipe_prefs drop constraint if exists recipe_prefs_spice_valid;
+alter table recipe_prefs add constraint recipe_prefs_spice_valid check (spice in ('mild', 'medium', 'hot'));
+alter table recipe_prefs drop constraint if exists recipe_prefs_servings_valid;
+alter table recipe_prefs add constraint recipe_prefs_servings_valid check (servings between 1 and 8);
+
+create index if not exists recipes_user_created_idx on recipes (user_id, created_at desc);
