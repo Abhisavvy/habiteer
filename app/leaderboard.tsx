@@ -1,5 +1,6 @@
 import { View, Text, Pressable, StyleSheet, ScrollView, ActivityIndicator, Share } from "react-native";
 import { router } from "expo-router";
+import { BackButton } from "@/components/BackButton";
 import { HardShadow } from "@/components/HardShadow";
 import { Halftone } from "@/components/Halftone";
 import { theme } from "@/constants/theme";
@@ -118,7 +119,8 @@ export default function Leaderboard() {
   return (
     <View style={styles.root}>
       <Halftone color={theme.color.ink} opacity={0.1} id="board-bg" />
-      <View style={styles.header}>
+      <View style={[styles.header, { flexDirection: "row", alignItems: "center", gap: 12 }]}>
+        <BackButton />
         <Text style={styles.title}>LEAGUE</Text>
       </View>
 

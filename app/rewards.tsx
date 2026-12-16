@@ -5,6 +5,7 @@ import { theme } from "@/constants/theme";
 import { fonts } from "@/constants/fonts";
 import { useAddAction } from "@/features/navigation/addAction";
 import { HardShadow } from "@/components/HardShadow";
+import { BackButton } from "@/components/BackButton";
 import { AnimatedNumber } from "@/components/AnimatedNumber";
 import { Halftone } from "@/components/Halftone";
 import { useCoinBalanceQuery } from "@/features/completions/useCompletions";
@@ -27,6 +28,7 @@ import type { Reward } from "@/features/rewards/api";
 
 type PanelState = { mode: "add" } | { mode: "edit"; reward: Reward } | null;
 
+/** Rewards: spend coins on treats you set yourself. Opened from Today (PLAN-money-insights.md §2). */
 export default function Rewards() {
   const { data: coinBalance } = useCoinBalanceQuery();
   const { data: rewards, isLoading, error } = useRewardsQuery();
@@ -53,7 +55,10 @@ export default function Rewards() {
     <View style={styles.root}>
       <Halftone color={theme.color.ink} opacity={0.1} id="rewards-bg" />
       <View style={styles.header}>
-        <Text style={styles.title}>REWARDS</Text>
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
+          <BackButton />
+          <Text style={styles.title}>REWARDS</Text>
+        </View>
         <HardShadow style={styles.statBadge}>
           <Text style={styles.statText}>
             🪙 <AnimatedNumber value={balance} />

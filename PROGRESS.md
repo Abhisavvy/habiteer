@@ -3274,3 +3274,25 @@ Plan: `PLAN-money-p1b.md` (GO 2026-12-16). Card budgets from the old sheet count
 - The inbox query loads up to 1000 rows (Supabase's default cap) and `match_keys`, because grouping needs the whole inbox.
 - On the live inbox (524), "Always" taps file 183 payments in 10 taps, 232 in 20 and 286 in 40. The first tap files 43.
 - Trade-off: sorting runs out of date order, and one-off payees collect at the end.
+
+## Money you can read: tabs, payment detail, editing, dashboard (16 Dec)
+
+Plan: `PLAN-money-insights.md` (GO 2026-12-16, all three steps). Footer is the owner's call.
+
+### What shipped
+- **Footer:** Today | Money | + | Recipes | Groups. Rewards and weekly quests are cards on Today. The league moved off the footer and is linked from Profile; no league code or data was removed.
+- **Payment detail** (`app/money/[id].tsx`): amount, payee, when (the alert's arrival time in IST), card or account, where the record came from, the bank's message (kept 30 days), and this payee's other payments (`fn_payee_history`, identity keys).
+- **Editing:** any payment can be re-sorted, marked as a transfer or "not spending", or given a note, and each change can be undone. Cash payments can be added, edited and deleted (`app/money/add.tsx`; the + on the Money tab). Bank amounts and dates stay read-only.
+- **Money tab** (`app/(tabs)/money.tsx`): month switcher, spent / received / saved, pace against last month to the same day, a bar per day, top payees (identity-grouped), categories against budgets with an Unsorted row, and payments of ₹2,000 and up. "All payments" (`app/money/all.tsx`) searches payee and note and filters by day, category, and card, account or cash.
+- The sort screen moved to `app/money/sort.tsx`. Its card shows the time and the card or account, and opens the detail.
+- **SQL:** `fn_payee_history`, `fn_set_transaction_note`, `fn_ignore_transaction`, `fn_add_manual_transaction`, `fn_update_manual_transaction`, `fn_delete_manual_transaction` (security definer, owner checks, authenticated only). The shared input check, `fn_check_manual_input`, is not callable by any client role.
+- **Pure logic:** `ui/describe.ts` (time, paid-from, source, amount and date input) and `ui/insights.ts` (what counts as spending, month totals, pace, days, top payees, big payments, filters). `groupByPayee` was split out of `sortByPayee`.
+
+### Verification
+- Harness: 377 tests, including PGlite tests of the new SQL against the real `rpc.sql`. Mac: 472 tests; `tsc` clean.
+- Live: `db:apply-sql` done; RLS on every table; the new functions are `authenticated` only. All 525 alert payments have an alert time on the payment's IST date, so all show a time.
+- Release APK built (arm64); the bundle contains the new screens. Not yet seen on a device.
+
+### Open
+- The all-payments list renders one month at a time in a ScrollView. Search across months would need a server query.
+- Year-long trends would need SQL views.

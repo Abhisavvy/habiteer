@@ -10,8 +10,8 @@ import { feedbackLight } from "@/features/feedback/feedback";
 
 const TABS: { name: string; label: string }[] = [
   { name: "index", label: "Today" },
-  { name: "rewards", label: "Rewards" },
-  { name: "leaderboard", label: "Board" },
+  { name: "money", label: "Money" },
+  { name: "recipes", label: "Recipes" },
   { name: "groups", label: "Groups" },
 ];
 
@@ -39,36 +39,32 @@ function TabIcon({ name, active }: { name: string; active: boolean }) {
           <Path d="M3 11.2 12 3l9 8.2V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z" {...stroke} />
         </Svg>
       );
-    case "rewards": // gift
+    case "money": // banknote with a coin
       return active ? (
         <Svg width={S} height={S} viewBox="0 0 24 24">
-          <Rect x="3.2" y="7.2" width="17.6" height="4.2" rx="1.2" fill={color} />
-          <Path d="M4.7 11.4h14.6V20a1 1 0 0 1-1 1H5.7a1 1 0 0 1-1-1z" fill={color} />
-          <Path d="M12 7.2C12 7.2 10 3.3 8 4.6 6.4 5.6 9.1 7.2 12 7.2Z" fill={color} />
-          <Path d="M12 7.2C12 7.2 14 3.3 16 4.6 17.6 5.6 14.9 7.2 12 7.2Z" fill={color} />
-          <Rect x="10.8" y="7.2" width="2.4" height="13.8" fill={theme.color.ink} />
+          <Rect x="2.5" y="6" width="19" height="12.5" rx="2.2" fill={color} />
+          <Circle cx="12" cy="12.25" r="3.1" fill={theme.color.ink} />
+          <Circle cx="12" cy="12.25" r="1.5" fill={color} />
         </Svg>
       ) : (
         <Svg width={S} height={S} viewBox="0 0 24 24">
-          <Rect x="3.4" y="7.4" width="17.2" height="4" rx="1.2" {...stroke} />
-          <Path d="M5 11.4V20a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-8.6" {...stroke} />
-          <Path d="M12 7.4V21" {...stroke} />
-          <Path d="M12 7.4S9.8 3.6 7.9 4.8 9.4 7.4 12 7.4Z" {...stroke} />
-          <Path d="M12 7.4s2.2-3.8 4.1-2.6S14.6 7.4 12 7.4Z" {...stroke} />
+          <Rect x="2.8" y="6.2" width="18.4" height="12.1" rx="2.2" {...stroke} />
+          <Circle cx="12" cy="12.25" r="2.9" {...stroke} />
+          <Path d="M6.2 9.4v.01M17.8 15.1v.01" {...stroke} />
         </Svg>
       );
-    case "leaderboard": // bar chart
+    case "recipes": // cooking pot with steam
       return active ? (
         <Svg width={S} height={S} viewBox="0 0 24 24">
-          <Rect x="3" y="13" width="4.6" height="8" rx="1.2" fill={color} />
-          <Rect x="9.7" y="8" width="4.6" height="13" rx="1.2" fill={color} />
-          <Rect x="16.4" y="3.5" width="4.6" height="17.5" rx="1.2" fill={color} />
+          <Path d="M3.5 11h17v5.5a3.5 3.5 0 0 1-3.5 3.5H7a3.5 3.5 0 0 1-3.5-3.5z" fill={color} />
+          <Rect x="1.6" y="10.2" width="20.8" height="2.2" rx="1.1" fill={color} />
+          <Path d="M9 3.6c-.9 1 .9 1.9 0 3M12.5 3.6c-.9 1 .9 1.9 0 3M16 3.6c-.9 1 .9 1.9 0 3" {...stroke} />
         </Svg>
       ) : (
         <Svg width={S} height={S} viewBox="0 0 24 24">
-          <Rect x="3" y="13" width="4.6" height="8" rx="1.2" {...stroke} />
-          <Rect x="9.7" y="8" width="4.6" height="13" rx="1.2" {...stroke} />
-          <Rect x="16.4" y="3.5" width="4.6" height="17.5" rx="1.2" {...stroke} />
+          <Path d="M3.8 11.3h16.4v5.2a3.5 3.5 0 0 1-3.5 3.5H7.3a3.5 3.5 0 0 1-3.5-3.5z" {...stroke} />
+          <Path d="M2 11.3h20" {...stroke} />
+          <Path d="M9 3.6c-.9 1 .9 1.9 0 3M12.5 3.6c-.9 1 .9 1.9 0 3M16 3.6c-.9 1 .9 1.9 0 3" {...stroke} />
         </Svg>
       );
     case "groups": // two people
@@ -96,7 +92,9 @@ function TabIcon({ name, active }: { name: string; active: boolean }) {
  * Comic-RPG bottom HUD (P2, Direction A): a floating dark-ink island with a
  * 52px center well the raised ember "+" sits in. The active tab reads as a
  * solid gold glyph, the rest as parchment-dim outlines. 4 tabs
- * (Today/Rewards/Board/Groups); Profile lives on the Ember header tile.
+ * (Today/Money/Recipes/Groups, PLAN-money-insights.md §2); Rewards and
+ * weekly quests are cards on Today, the league is linked from Profile, and
+ * Profile lives on the Ember header tile.
  * Passed to expo-router's Tabs via the `tabBar` render prop.
  */
 export function BottomHUD({ state, navigation }: BottomTabBarProps) {

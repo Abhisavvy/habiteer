@@ -1,0 +1,149 @@
+/**
+ * Money dashboard maths (PLAN-money-insights.md §5). Pure; one month of
+ * payments at a time, so it runs on the phone.
+ *
+ * What counts as spending:
+ * - transfers and payments marked "not spending" (ignored) never count;
+ * - an unsorted debit counts as spending, and is also reported as unsorted;
+ * - a debit in an expense or fixed category is spending, in a saving category it is saved;
+ * - a credit filed into an expense or fixed category is a refund and reduces spending;
+ * - any other credit is money received.
+ */
+import { groupByPayee, payeeLabel, type Category, type Keyed } from "./derived";
+
+export type InsightTxn = Keyed & {
+  direction: "debit" | "credit";
+  amountPaise: number;
+  status: "inbox" | "confirmed" | "transfer" | "ignored";
+  categoryId: string | null;
+  payeeRaw: string;
+  instrument: string;
+  last4: string | null;
+  channel: string;
+  source: string;
+  note?: string | null;
+};
+
+export type Counted = { spent: number; received: number; saved: number; unsorted: number };
+
+/** "2026-12" → its first and last day and its length. */
+export function monthBounds(month: string): { start: string; end: string; days: number } {
+  const [y, m] = month.split("-").map(Number);
+  const days = new Date(Date.UTC(y, m, 0)).getUTCDate();
+  return { start: `${month}-01`, end: `${month}-${String(days).padStart(2, "0")}`, days };
+}
+
+/** "2026-12" plus `delta` months. */
+export function shiftMonth(month: string, delta: number): string {
+  const [y, m] = month.split("-").map(Number);
+  const d = new Date(Date.UTC(y, m - 1 + delta, 1));
+  return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}`;
+}
+
+/** What one payment adds to each total (see the file comment). */
+export function classify(t: InsightTxn, categories: Category[]): Counted {
+  const none = { spent: 0, received: 0, saved: 0, unsorted: 0 };
+  if (t.status === "transfer" || t.status === "ignored") return none;
+  const kind = t.categoryId ? categories.find((c) => c.id === t.categoryId)?.kind : undefined;
+  const spending = kind === "expense" || kind === "fixed";
+  if (t.direction === "debit") {
+    if (t.status === "inbox") return { ...none, spent: t.amountPaise, unsorted: t.amountPaise };
+    if (kind === "saving") return { ...none, saved: t.amountPaise };
+    return spending ? { ...none, spent: t.amountPaise } : none;
+  }
+  return t.status === "confirmed" && spending ? { ...none, spent: -t.amountPaise } : { ...none, received: t.amountPaise };
+}
+
+/** Totals for a set of payments (one month, usually). */
+export function monthTotals(rows: InsightTxn[], categories: Category[]): Counted & { payments: number } {
+  const out = { spent: 0, received: 0, saved: 0, unsorted: 0, payments: rows.length };
+  for (const t of rows) {
+    const c = classify(t, categories);
+    out.spent += c.spent;
+    out.received += c.received;
+    out.saved += c.saved;
+    out.unsorted += c.unsorted;
+  }
+  return out;
+}
+
+/**
+ * Spending this month up to `day`, against last month up to the same day
+ * (or its last day, if it is shorter). `changePct` is rounded, and null when
+ * last month had no spending by then.
+ */
+export function paceVsLastMonth(
+  rows: InsightTxn[],
+  prevRows: InsightTxn[],
+  categories: Category[],
+  day: number,
+): { thisPaise: number; lastPaise: number; changePct: number | null } {
+  const upTo = (rs: InsightTxn[], d: number) =>
+    rs.filter((t) => Number(t.occurredOn.slice(8, 10)) <= d).reduce((s, t) => s + classify(t, categories).spent, 0);
+  const prevDays = prevRows.length ? monthBounds(prevRows[0].occurredOn.slice(0, 7)).days : day;
+  const thisPaise = upTo(rows, day);
+  const lastPaise = upTo(prevRows, Math.min(day, prevDays));
+  return { thisPaise, lastPaise, changePct: lastPaise > 0 ? Math.round(((thisPaise - lastPaise) / lastPaise) * 100) : null };
+}
+
+/** Spending per day of `month`, index 0 = the 1st. */
+export function dailySpend(rows: InsightTxn[], month: string, categories: Category[]): number[] {
+  const days = new Array(monthBounds(month).days).fill(0);
+  for (const t of rows) {
+    if (!t.occurredOn.startsWith(month)) continue;
+    days[Number(t.occurredOn.slice(8, 10)) - 1] += classify(t, categories).spent;
+  }
+  return days;
+}
+
+export type PayeeTotal = { name: string; spentPaise: number; payments: number; ids: string[] };
+
+/**
+ * The payees you spent most on, joining every form of one payee (card, account,
+ * other QR codes, SMS name). The name comes from a payment that carries the
+ * holder's name, when one does.
+ */
+export function topPayees(rows: InsightTxn[], categories: Category[], n: number): PayeeTotal[] {
+  const spending = rows.filter((t) => classify(t, categories).spent !== 0);
+  return groupByPayee(spending)
+    .map((g) => {
+      const named = g.find((t) => /\(.+\)\s*$/.test(t.payeeRaw)) ?? g[0];
+      return {
+        name: payeeLabel(named.payeeRaw).name,
+        spentPaise: g.reduce((s, t) => s + classify(t, categories).spent, 0),
+        payments: g.filter((t) => classify(t, categories).spent > 0).length,
+        ids: g.map((t) => t.id),
+      };
+    })
+    .filter((p) => p.spentPaise > 0)
+    .sort((a, b) => b.spentPaise - a.spentPaise)
+    .slice(0, n);
+}
+
+/** Spending payments at or over `thresholdPaise`, biggest first. */
+export function bigPayments<T extends InsightTxn>(rows: T[], categories: Category[], thresholdPaise: number): T[] {
+  return rows
+    .filter((t) => classify(t, categories).spent >= thresholdPaise)
+    .sort((a, b) => b.amountPaise - a.amountPaise);
+}
+
+export type PaymentFilter = {
+  query?: string;
+  day?: string;
+  /** A category id, or "unsorted" for the inbox. */
+  categoryId?: string;
+  instrument?: string;
+  source?: string;
+};
+
+/** The all-payments list: search payee and note, filter, newest first. */
+export function filterPayments<T extends InsightTxn>(rows: T[], f: PaymentFilter): T[] {
+  const q = f.query?.trim().toLowerCase() ?? "";
+  return rows
+    .filter((t) => !q || `${t.payeeRaw} ${payeeLabel(t.payeeRaw).name} ${t.note ?? ""}`.toLowerCase().includes(q))
+    .filter((t) => !f.day || t.occurredOn === f.day)
+    .filter((t) => !f.categoryId || (f.categoryId === "unsorted" ? t.status === "inbox" : t.categoryId === f.categoryId))
+    .filter((t) => !f.instrument || t.instrument === f.instrument)
+    .filter((t) => !f.source || t.source === f.source)
+    .sort((a, b) => b.occurredOn.localeCompare(a.occurredOn));
+}
