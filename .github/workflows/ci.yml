@@ -18,7 +18,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version: 25 # same as the Mac: its npm 11 wrote the lock file, and npm 10 rejects it
           cache: npm
       - run: npm ci
       - run: npx tsc --noEmit
@@ -33,7 +33,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version: 25 # same as the Mac: its npm 11 wrote the lock file, and npm 10 rejects it
           cache: npm
       - run: npm ci
       - uses: supabase/setup-cli@v1
