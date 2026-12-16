@@ -5,6 +5,8 @@ import { theme } from "@/constants/theme";
 import { fonts } from "@/constants/fonts";
 import type { InboxTxn } from "../api";
 import { formatRupees, payeeLabel, type Category } from "../derived";
+import { formatWhen, paidFrom } from "../describe";
+import { today } from "@/features/trackables/today";
 
 /**
  * One unsorted payment and every way to sort it: the top categories as big
@@ -23,6 +25,7 @@ export function SortCard({
   onTransfer,
   onSkip,
   onNewCategory,
+  onOpen,
 }: {
   txn: InboxTxn;
   top: Category[];
@@ -35,13 +38,14 @@ export function SortCard({
   onTransfer: (remember: boolean) => void;
   onSkip: () => void;
   onNewCategory: (name: string) => void;
+  /** Opens the payment's detail: the bank's message, this payee's history, notes. */
+  onOpen: () => void;
 }) {
   const [remember, setRemember] = useState(true);
   const [more, setMore] = useState(false);
   const [draft, setDraft] = useState("");
   const label = payeeLabel(txn.payeeRaw);
   const canRemember = txn.payeeKey !== "";
-  const via = txn.instrument === "card" ? `card ${txn.last4 ?? ""}` : `account ${txn.last4 ?? ""}`;
   const rest = all.filter((c) => c.kind !== "transfer" && !top.some((t) => t.id === c.id));
 
   return (
@@ -51,11 +55,16 @@ export function SortCard({
         {txn.direction === "credit" ? "+" : ""}
         {formatRupees(txn.amountPaise)}
       </Text>
-      <Text style={s.payee} numberOfLines={2}>{label.name}</Text>
-      <Text style={s.meta}>
-        {txn.occurredOn} · {txn.channel === "card_upi" ? "card UPI" : "UPI"} · {via.trim()}
-        {label.detail ? `\n${label.detail}` : ""}
-      </Text>
+      <Pressable onPress={onOpen} aria-label="Payment details" style={{ gap: 3 }}>
+        <Text style={s.payee} numberOfLines={2}>{label.name}</Text>
+        <Text style={s.meta}>
+          {formatWhen(txn, today())}
+          {"\n"}
+          {paidFrom(txn)}
+          {label.detail ? ` · ${label.detail}` : ""}
+        </Text>
+        <Text style={s.link}>Details, bank message and history ›</Text>
+      </Pressable>
 
       <View style={s.grid}>
         {top.map((c) => (

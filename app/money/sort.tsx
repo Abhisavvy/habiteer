@@ -1,31 +1,30 @@
 import { useMemo, useState } from "react";
 import { ActivityIndicator, Alert, ScrollView, StyleSheet, Text, View } from "react-native";
 import { router } from "expo-router";
-import { ArrowLeft } from "lucide-react-native";
 import { HardShadow } from "@/components/HardShadow";
+import { BackButton } from "@/components/BackButton";
 import { theme } from "@/constants/theme";
 import { fonts } from "@/constants/fonts";
 import { UndoToast } from "@/features/completions/components/UndoToast";
 import { weekStart } from "@/features/gamification/dates";
 import { today } from "@/features/trackables/today";
-import { filesWith, formatRupees, monthSummary, payeeLabel, rulesFiledSince, sortByPayee, topCategories } from "@/features/money/ui/derived";
+import { filesWith, rulesFiledSince, sortByPayee, topCategories } from "@/features/money/ui/derived";
 import type { FileResult } from "@/features/money/ui/api";
 import {
-  useBudgetsQuery, useCategoriesQuery, useCreateCategory, useFileTransaction, useInboxQuery,
-  useMarkTransfer, useSinceQuery, useUnfile,
+  useCategoriesQuery, useCreateCategory, useFileTransaction, useInboxQuery, useMarkTransfer, useSinceQuery, useUnfile,
 } from "@/features/money/ui/useMoney";
 import { SortCard } from "@/features/money/ui/components/SortCard";
-import { MonthSummary } from "@/features/money/ui/components/MonthSummary";
 
 type Toast = { key: number; label: string; ids: string[]; ruleKeys: string[] };
 
 /**
- * Money — sort the loot (PLAN-money-p1b.md). One unsorted payment at a time:
- * one tap files it, and "Always file … here" turns that tap into a rule for
- * every payment from the same payee. When the inbox is empty, this month's
- * spending against budgets and the rules' work this week.
+ * Sort the loot (PLAN-money-p1b.md). One unsorted payment at a time, the
+ * payee with the most payments first: one tap files it, and "Always file …
+ * here" turns that tap into a rule for every payment from the same payee.
+ * Tapping the payment opens its detail. The month's picture lives on the
+ * Money tab.
  */
-export default function Money() {
+export default function SortPayments() {
   const todayStr = today();
   const monthStart = `${todayStr.slice(0, 8)}01`;
   const week = weekStart(todayStr);
@@ -33,7 +32,6 @@ export default function Money() {
 
   const inboxQ = useInboxQuery();
   const catsQ = useCategoriesQuery();
-  const budgetsQ = useBudgetsQuery();
   const sinceQ = useSinceQuery(since);
   const fileM = useFileTransaction();
   const transferM = useMarkTransfer();
@@ -76,19 +74,14 @@ export default function Money() {
   };
 
   const loading = inboxQ.isLoading || catsQ.isLoading;
-  const summary = monthSummary(recent, cats, budgetsQ.data ?? [], monthStart);
   const rulesThisWeek = rulesFiledSince(recent, week);
-  const latest = recent.filter((t) => t.status !== "inbox").slice(0, 12);
-  const catName = (id: string | null) => cats.find((c) => c.id === id)?.name ?? "";
 
   return (
     <View style={styles.root}>
       <ScrollView contentContainerStyle={styles.scroll}>
         <View style={styles.headerRow}>
-          <HardShadow style={styles.iconBtn} onPress={() => router.back()} aria-label="Back">
-            <ArrowLeft size={18} strokeWidth={2.5} color={theme.color.ink} />
-          </HardShadow>
-          <Text style={styles.title}>Money</Text>
+          <BackButton />
+          <Text style={styles.title}>Sort payments</Text>
         </View>
 
         {loading ? (
@@ -106,6 +99,7 @@ export default function Money() {
             onTransfer={onTransfer}
             onSkip={() => setSkip((s) => s + 1)}
             onNewCategory={onNewCategory}
+            onOpen={() => router.push(`/money/${current.id}`)}
           />
         ) : (
           <>
@@ -117,26 +111,9 @@ export default function Money() {
                   : "New payments land here as your bank alerts arrive."}
               </Text>
             </HardShadow>
-            <MonthSummary rows={summary.rows} totalPaise={summary.totalPaise} unsortedPaise={summary.unsortedPaise} />
-            {latest.length ? (
-              <View style={{ gap: 8 }}>
-                <Text style={styles.section}>Latest</Text>
-                {latest.map((t) => (
-                  <View key={t.id} style={styles.line}>
-                    <View style={{ flex: 1 }}>
-                      <Text style={styles.lineName} numberOfLines={1}>{payeeLabel(t.payeeRaw).name}</Text>
-                      <Text style={styles.lineMeta}>
-                        {t.occurredOn} · {t.status === "transfer" ? "Transfer" : catName(t.categoryId)}
-                      </Text>
-                    </View>
-                    <Text style={[styles.lineAmount, t.direction === "credit" && { color: theme.color.success }]}>
-                      {t.direction === "credit" ? "+" : ""}
-                      {formatRupees(t.amountPaise)}
-                    </Text>
-                  </View>
-                ))}
-              </View>
-            ) : null}
+            <HardShadow style={styles.backBtn} onPress={() => router.back()} aria-label="Back to Money">
+              <Text style={styles.backText}>See where the money went ›</Text>
+            </HardShadow>
           </>
         )}
       </ScrollView>
@@ -160,11 +137,6 @@ const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: theme.color.paper },
   scroll: { paddingHorizontal: 16, paddingTop: 54, paddingBottom: 90, gap: 14 },
   headerRow: { flexDirection: "row", alignItems: "center", gap: 12 },
-  iconBtn: {
-    width: 36, height: 36, borderWidth: theme.border, borderColor: theme.color.ink, backgroundColor: "#fff", borderRadius: 10,
-    alignItems: "center", justifyContent: "center",
-    shadowColor: theme.color.ink, shadowOffset: { width: 2, height: 2 }, shadowOpacity: 1, shadowRadius: 0, elevation: 2,
-  },
   title: { flex: 1, fontSize: 22, color: theme.color.ink, fontFamily: fonts.display700 },
   allDone: {
     backgroundColor: theme.color.success, borderWidth: theme.border, borderColor: theme.color.ink, borderRadius: theme.radius,
@@ -172,9 +144,9 @@ const styles = StyleSheet.create({
   },
   allDoneTitle: { fontSize: 20, color: theme.on.success, fontFamily: fonts.display700 },
   allDoneBody: { fontSize: 13, color: theme.on.success, fontFamily: fonts.display600 },
-  section: { fontSize: 15, color: theme.color.ink, fontFamily: fonts.mono700 },
-  line: { flexDirection: "row", alignItems: "center", gap: 10, paddingVertical: 6, borderBottomWidth: 1, borderBottomColor: "rgba(36,27,51,0.12)" },
-  lineName: { fontSize: 14, color: theme.color.ink, fontFamily: fonts.display600 },
-  lineMeta: { fontSize: 11.5, color: "rgba(36,27,51,0.55)", fontFamily: fonts.display600 },
-  lineAmount: { fontSize: 14, color: theme.color.ink, fontFamily: fonts.mono700 },
+  backBtn: {
+    height: 46, alignItems: "center", justifyContent: "center", borderRadius: 12, borderWidth: theme.border, borderColor: theme.color.ink,
+    backgroundColor: theme.color.gold, shadowColor: theme.color.ink, shadowOffset: { width: 3, height: 3 }, shadowOpacity: 1, shadowRadius: 0, elevation: 3,
+  },
+  backText: { fontSize: 15, color: theme.color.ink, fontFamily: fonts.display700 },
 });

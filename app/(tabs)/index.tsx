@@ -305,30 +305,39 @@ export default function Home() {
           })}
         </View>
 
-        {/* Money (PLAN-money-p1b.md): the sort count lives on Today, the
-            screen people actually open, so the inbox never quietly piles up. */}
-        {!isLoading && !error && (
-          <HardShadow style={styles.cookCard} onPress={() => router.push("/money")} aria-label="Money">
+        {/* Money (PLAN-money-p1b.md): the sort count stays on Today, the
+            screen people actually open, so the inbox never quietly piles up.
+            Money itself is a tab now (PLAN-money-insights.md §2). */}
+        {!isLoading && !error && moneyInbox ? (
+          <HardShadow style={styles.cookCard} onPress={() => router.push("/money/sort")} aria-label="Sort payments">
             <Text style={styles.cookEmoji}>💸</Text>
             <View style={{ flex: 1 }}>
-              <Text style={styles.cookTitle}>Money</Text>
-              <Text style={styles.cookBody}>
-                {moneyInbox ? `${moneyInbox} payment${moneyInbox === 1 ? "" : "s"} to sort` : "All sorted. See this month's spending."}
-              </Text>
+              <Text style={styles.cookTitle}>{moneyInbox} payment{moneyInbox === 1 ? "" : "s"} to sort</Text>
+              <Text style={styles.cookBody}>A tap each, and the busiest payees go first.</Text>
             </View>
           </HardShadow>
-        )}
+        ) : null}
 
-        {/* Recipes (PLAN-recipes.md): one tap from Today, since cooking at
-            home is where the Body and Money campaigns meet. */}
+        {/* Rewards and weekly quests left the footer for Money and Recipes
+            (PLAN-money-insights.md §2); they live here, next to the habits
+            that earn the coins. */}
         {!isLoading && !error && (
-          <HardShadow style={styles.cookCard} onPress={() => router.push("/recipes")} aria-label="What can I cook?">
-            <Text style={styles.cookEmoji}>🍳</Text>
-            <View style={{ flex: 1 }}>
-              <Text style={styles.cookTitle}>What can I cook?</Text>
-              <Text style={styles.cookBody}>Turn what's in your kitchen into a dish.</Text>
-            </View>
-          </HardShadow>
+          <View style={{ flexDirection: "row", gap: 12 }}>
+            <HardShadow style={[styles.cookCard, { flex: 1 }]} onPress={() => router.push("/rewards")} aria-label="Rewards">
+              <Text style={styles.cookEmoji}>🎁</Text>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.cookTitle}>Rewards</Text>
+                <Text style={styles.cookBody}>🪙 {coinBalance ?? 0} to spend</Text>
+              </View>
+            </HardShadow>
+            <HardShadow style={[styles.cookCard, { flex: 1 }]} onPress={() => router.push("/quests")} aria-label="Weekly quests">
+              <Text style={styles.cookEmoji}>📜</Text>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.cookTitle}>Quests</Text>
+                <Text style={styles.cookBody}>This week's bonus coins</Text>
+              </View>
+            </HardShadow>
+          </View>
         )}
       </ScrollView>
 

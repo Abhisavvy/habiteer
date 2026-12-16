@@ -1,17 +1,21 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
-  createCategory, fetchBudgets, fetchCategories, fetchInbox, fetchInboxCount, fetchSince,
-  fileTransaction, markTransfer, unfileTransactions,
+  addManual, createCategory, deleteManual, fetchBudgets, fetchCategories, fetchInbox, fetchInboxCount, fetchPayeeHistory,
+  fetchRange, fetchSince, fetchTransaction, fileTransaction, ignoreTransaction, markTransfer, setNote, unfileTransactions,
+  updateManual, type ManualInput,
 } from "./api";
 
-const KEYS = { inbox: ["moneyInbox"], count: ["moneyInboxCount"], since: ["moneySince"], cats: ["moneyCategories"], budgets: ["moneyBudgets"] };
+const KEYS = {
+  inbox: ["moneyInbox"], count: ["moneyInboxCount"], since: ["moneySince"], cats: ["moneyCategories"], budgets: ["moneyBudgets"],
+  range: ["moneyRange"], txn: ["moneyTxn"], history: ["moneyHistory"],
+};
+/** Queries a payment change can affect. Categories and budgets do not change with payments. */
+const PAYMENT_KEYS = new Set(["moneyInbox", "moneyInboxCount", "moneySince", "moneyRange", "moneyTxn", "moneyHistory"]);
 
-/** Everything that changes when a payment is filed or unfiled. */
+/** Everything that changes when a payment is filed, edited, added or removed. */
 function useInvalidateMoney() {
   const qc = useQueryClient();
-  return () => {
-    for (const k of [KEYS.inbox, KEYS.count, KEYS.since]) qc.invalidateQueries({ queryKey: k });
-  };
+  return () => qc.invalidateQueries({ predicate: (q) => PAYMENT_KEYS.has(String(q.queryKey[0])) });
 }
 
 export const useInboxQuery = () => useQuery({ queryKey: KEYS.inbox, queryFn: fetchInbox });
@@ -19,6 +23,37 @@ export const useInboxCountQuery = () => useQuery({ queryKey: KEYS.count, queryFn
 export const useSinceQuery = (since: string) => useQuery({ queryKey: [...KEYS.since, since], queryFn: () => fetchSince(since) });
 export const useCategoriesQuery = () => useQuery({ queryKey: KEYS.cats, queryFn: fetchCategories });
 export const useBudgetsQuery = () => useQuery({ queryKey: KEYS.budgets, queryFn: fetchBudgets });
+export const useRangeQuery = (from: string, to: string) =>
+  useQuery({ queryKey: [...KEYS.range, from, to], queryFn: () => fetchRange(from, to) });
+export const useTransactionQuery = (id: string) =>
+  useQuery({ queryKey: [...KEYS.txn, id], queryFn: () => fetchTransaction(id), enabled: id.length > 0 });
+export const usePayeeHistoryQuery = (id: string) =>
+  useQuery({ queryKey: [...KEYS.history, id], queryFn: () => fetchPayeeHistory(id) });
+
+export function useSetNote() {
+  const invalidate = useInvalidateMoney();
+  return useMutation({ mutationFn: ({ id, note }: { id: string; note: string }) => setNote(id, note), onSuccess: invalidate });
+}
+
+export function useIgnoreTransaction() {
+  const invalidate = useInvalidateMoney();
+  return useMutation({ mutationFn: (id: string) => ignoreTransaction(id), onSuccess: invalidate });
+}
+
+export function useAddManual() {
+  const invalidate = useInvalidateMoney();
+  return useMutation({ mutationFn: (m: ManualInput) => addManual(m), onSuccess: invalidate });
+}
+
+export function useUpdateManual() {
+  const invalidate = useInvalidateMoney();
+  return useMutation({ mutationFn: ({ id, m }: { id: string; m: ManualInput }) => updateManual(id, m), onSuccess: invalidate });
+}
+
+export function useDeleteManual() {
+  const invalidate = useInvalidateMoney();
+  return useMutation({ mutationFn: (id: string) => deleteManual(id), onSuccess: invalidate });
+}
 
 export function useCreateCategory() {
   const qc = useQueryClient();

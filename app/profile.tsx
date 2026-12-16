@@ -190,6 +190,10 @@ export default function Profile() {
           <Text style={styles.linkText}>🎨 Cosmetics</Text>
           <Text style={styles.linkArrow}>›</Text>
         </HardShadow>
+        <HardShadow style={styles.linkRow} onPress={() => router.push("/leaderboard")}>
+          <Text style={styles.linkText}>🏆 League</Text>
+          <Text style={styles.linkArrow}>›</Text>
+        </HardShadow>
 
         <HardShadow style={styles.settingsCard}>
           <View style={styles.settingRow}>

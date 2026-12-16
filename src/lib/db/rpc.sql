@@ -1290,6 +1290,221 @@ grant execute on function public.fn_mark_transfer(uuid, boolean) to authenticate
 grant execute on function public.fn_unfile_transactions(uuid[], text[]) to authenticated;
 
 -- =========================================================================
+-- Money — payment detail and editing (PLAN-money-insights.md §3–4)
+-- =========================================================================
+-- All security definer with an explicit owner check, like the sorting
+-- functions: the transactions table stays read-only for the app. Bank-captured
+-- amounts and dates are never editable; only cash payments ('manual') are.
+
+-- Every other payment of the owner's that shares an identity key with this
+-- one (rows without keys fall back to payee_key): count, total, last date,
+-- and the newest p_limit of them.
+create or replace function public.fn_payee_history(p_id uuid, p_limit int)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = public
+as $$
+declare
+  v_uid  uuid := auth.uid();
+  v_keys text[];
+  v_out  jsonb;
+begin
+  if v_uid is null then raise exception 'not signed in'; end if;
+  select coalesce(nullif(match_keys, '{}'), case when payee_key <> '' then array[payee_key] else '{}'::text[] end)
+    into v_keys from transactions where id = p_id and user_id = v_uid;
+  if not found then raise exception 'transaction not found'; end if;
+
+  with same as (
+    select id, occurred_on, amount_paise, direction, status, category_id
+      from transactions
+     where user_id = v_uid and id <> p_id and cardinality(v_keys) > 0
+       and (match_keys && v_keys or payee_key = any(v_keys))
+  )
+  select jsonb_build_object(
+    'payments', (select count(*) from same),
+    'total_paise', (select coalesce(sum(case when direction = 'debit' then amount_paise else -amount_paise end), 0) from same),
+    'last_on', (select max(occurred_on)::text from same),
+    'recent', coalesce((
+      select jsonb_agg(jsonb_build_object('id', id, 'occurred_on', occurred_on::text, 'amount_paise', amount_paise,
+                                          'direction', direction, 'status', status, 'category_id', category_id)
+                       order by occurred_on desc, id)
+        from (select * from same order by occurred_on desc, id limit greatest(least(p_limit, 50), 0)) r
+    ), '[]'::jsonb)
+  ) into v_out;
+  return v_out;
+end;
+$$;
+
+-- A note on any of the owner's payments. Blank clears it; 280 characters at most.
+create or replace function public.fn_set_transaction_note(p_id uuid, p_note text)
+returns void
+language plpgsql
+volatile
+security definer
+set search_path = public
+as $$
+declare
+  v_uid  uuid := auth.uid();
+  v_note text := nullif(btrim(coalesce(p_note, '')), '');
+begin
+  if v_uid is null then raise exception 'not signed in'; end if;
+  if char_length(v_note) > 280 then raise exception 'note is longer than 280 characters'; end if;
+  update transactions set note = v_note where id = p_id and user_id = v_uid;
+  if not found then raise exception 'transaction not found'; end if;
+end;
+$$;
+
+-- "Not spending": a refund, a duplicate, money that was never really spent.
+-- Returns what the payment was before, so the app can undo exactly.
+create or replace function public.fn_ignore_transaction(p_id uuid)
+returns jsonb
+language plpgsql
+volatile
+security definer
+set search_path = public
+as $$
+declare
+  v_uid  uuid := auth.uid();
+  v_prev transactions%rowtype;
+begin
+  if v_uid is null then raise exception 'not signed in'; end if;
+  select * into v_prev from transactions where id = p_id and user_id = v_uid for update;
+  if not found then raise exception 'transaction not found'; end if;
+  update transactions set status = 'ignored', category_id = null, filed_by = 'hand', filed_at = now() where id = p_id;
+  return jsonb_build_object('prev_status', v_prev.status, 'prev_category_id', v_prev.category_id);
+end;
+$$;
+
+-- Shared checks for cash payments. Raises on bad input; returns nothing.
+create or replace function public.fn_check_manual_input(
+  p_uid uuid, p_direction text, p_amount_paise bigint, p_occurred_on date, p_payee text,
+  p_category_id uuid, p_note text, p_match_keys text[]
+)
+returns void
+language plpgsql
+stable
+security definer
+set search_path = public
+as $$
+begin
+  if p_direction not in ('debit', 'credit') then raise exception 'direction must be debit or credit'; end if;
+  if p_amount_paise is null or p_amount_paise < 1 or p_amount_paise > 1000000000 then
+    raise exception 'amount must be between 0.01 and 1,00,00,000 rupees';
+  end if;
+  -- IST "today" plus a day of slack for a phone set slightly ahead.
+  if p_occurred_on is null or p_occurred_on < date '2020-01-01'
+     or p_occurred_on > (now() at time zone 'Asia/Kolkata')::date + 1 then
+    raise exception 'date is outside the allowed range';
+  end if;
+  if char_length(btrim(coalesce(p_payee, ''))) not between 1 and 80 then
+    raise exception 'payee must be 1 to 80 characters';
+  end if;
+  if char_length(coalesce(p_note, '')) > 280 then raise exception 'note is longer than 280 characters'; end if;
+  if cardinality(coalesce(p_match_keys, '{}')) > 5
+     or exists (select 1 from unnest(coalesce(p_match_keys, '{}')) k where char_length(k) not between 1 and 120) then
+    raise exception 'too many or malformed payee keys';
+  end if;
+  if p_category_id is not null and not exists (
+    select 1 from categories where id = p_category_id and user_id = p_uid and kind <> 'transfer'
+  ) then
+    raise exception 'category not found';
+  end if;
+end;
+$$;
+
+create or replace function public.fn_add_manual_transaction(
+  p_direction text, p_amount_paise bigint, p_occurred_on date, p_payee text,
+  p_category_id uuid, p_note text, p_match_keys text[]
+)
+returns uuid
+language plpgsql
+volatile
+security definer
+set search_path = public
+as $$
+declare
+  v_uid  uuid := auth.uid();
+  v_keys text[] := coalesce(p_match_keys, '{}');
+  v_id   uuid;
+begin
+  if v_uid is null then raise exception 'not signed in'; end if;
+  perform fn_check_manual_input(v_uid, p_direction, p_amount_paise, p_occurred_on, p_payee, p_category_id, p_note, v_keys);
+  insert into transactions (user_id, direction, amount_paise, occurred_on, date_approx, instrument, last4, channel,
+    payee_raw, payee_key, match_keys, category_id, status, filed_by, filed_at, visibility, source, ref, note, received_at)
+  values (v_uid, p_direction, p_amount_paise, p_occurred_on, false, 'cash', null, 'manual',
+    btrim(p_payee), coalesce(v_keys[1], 'name:' || lower(btrim(p_payee))), v_keys, p_category_id,
+    case when p_category_id is null then 'inbox' else 'confirmed' end,
+    case when p_category_id is null then null else 'hand' end,
+    case when p_category_id is null then null else now() end,
+    'private', 'manual', 'manual:' || gen_random_uuid(), nullif(btrim(coalesce(p_note, '')), ''), now())
+  returning id into v_id;
+  return v_id;
+end;
+$$;
+
+create or replace function public.fn_update_manual_transaction(
+  p_id uuid, p_direction text, p_amount_paise bigint, p_occurred_on date, p_payee text,
+  p_category_id uuid, p_note text, p_match_keys text[]
+)
+returns void
+language plpgsql
+volatile
+security definer
+set search_path = public
+as $$
+declare
+  v_uid  uuid := auth.uid();
+  v_keys text[] := coalesce(p_match_keys, '{}');
+begin
+  if v_uid is null then raise exception 'not signed in'; end if;
+  perform 1 from transactions where id = p_id and user_id = v_uid and source = 'manual' for update;
+  if not found then raise exception 'cash payment not found'; end if;
+  perform fn_check_manual_input(v_uid, p_direction, p_amount_paise, p_occurred_on, p_payee, p_category_id, p_note, v_keys);
+  update transactions set
+    direction = p_direction, amount_paise = p_amount_paise, occurred_on = p_occurred_on,
+    payee_raw = btrim(p_payee), payee_key = coalesce(v_keys[1], 'name:' || lower(btrim(p_payee))), match_keys = v_keys,
+    category_id = p_category_id,
+    status = case when p_category_id is null then 'inbox' else 'confirmed' end,
+    filed_by = case when p_category_id is null then null else 'hand' end,
+    filed_at = case when p_category_id is null then null else now() end,
+    note = nullif(btrim(coalesce(p_note, '')), '')
+  where id = p_id;
+end;
+$$;
+
+create or replace function public.fn_delete_manual_transaction(p_id uuid)
+returns void
+language plpgsql
+volatile
+security definer
+set search_path = public
+as $$
+declare
+  v_uid uuid := auth.uid();
+begin
+  if v_uid is null then raise exception 'not signed in'; end if;
+  delete from transactions where id = p_id and user_id = v_uid and source = 'manual';
+  if not found then raise exception 'cash payment not found'; end if;
+end;
+$$;
+
+revoke execute on function public.fn_payee_history(uuid, int) from public, anon;
+revoke execute on function public.fn_set_transaction_note(uuid, text) from public, anon;
+revoke execute on function public.fn_ignore_transaction(uuid) from public, anon;
+revoke execute on function public.fn_check_manual_input(uuid, text, bigint, date, text, uuid, text, text[]) from public, anon, authenticated;
+revoke execute on function public.fn_add_manual_transaction(text, bigint, date, text, uuid, text, text[]) from public, anon;
+revoke execute on function public.fn_update_manual_transaction(uuid, text, bigint, date, text, uuid, text, text[]) from public, anon;
+revoke execute on function public.fn_delete_manual_transaction(uuid) from public, anon;
+grant execute on function public.fn_payee_history(uuid, int) to authenticated;
+grant execute on function public.fn_set_transaction_note(uuid, text) to authenticated;
+grant execute on function public.fn_ignore_transaction(uuid) to authenticated;
+grant execute on function public.fn_add_manual_transaction(text, bigint, date, text, uuid, text, text[]) to authenticated;
+grant execute on function public.fn_update_manual_transaction(uuid, text, bigint, date, text, uuid, text, text[]) to authenticated;
+grant execute on function public.fn_delete_manual_transaction(uuid) to authenticated;
+
+-- =========================================================================
 -- Recipes — R1: daily call cap (PLAN-recipes.md §7).
 --
 -- Counts one model call for p_user on today's IST date and says whether it

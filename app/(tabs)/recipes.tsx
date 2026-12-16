@@ -1,7 +1,8 @@
-import { useState } from "react";
-import { ActivityIndicator, Alert, ScrollView, StyleSheet, Text, View } from "react-native";
-import { router } from "expo-router";
+import { useCallback, useRef, useState } from "react";
+import { ActivityIndicator, Alert, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import { useFocusEffect } from "@react-navigation/native";
 import { ArrowLeft, Settings2 } from "lucide-react-native";
+import { useAddAction } from "@/features/navigation/addAction";
 import { HardShadow } from "@/components/HardShadow";
 import { theme } from "@/constants/theme";
 import { fonts } from "@/constants/fonts";
@@ -29,10 +30,10 @@ import { r } from "@/features/recipes/components/styles";
 type Open = { id: string; recipe: Recipe };
 
 /**
- * "What can I cook?" — pantry chips, a cuisine and a time cap give three
- * short options; tapping one fetches the full recipe. "I cooked it" completes
- * the Cook at home habit through the normal completion path. See
- * PLAN-recipes.md.
+ * Recipes tab: "What can I cook?" — pantry chips, a cuisine and a time cap
+ * give three short options; tapping one fetches the full recipe. "I cooked
+ * it" completes the Cook at home habit through the normal completion path.
+ * The + adds pantry items. See PLAN-recipes.md and PLAN-money-insights.md §2.
  */
 export default function Recipes() {
   const prefsQ = useRecipePrefsQuery();
@@ -55,6 +56,22 @@ export default function Recipes() {
   const [options, setOptions] = useState<RecipeOption[] | null>(null);
   const [open, setOpen] = useState<Open | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const pantryInput = useRef<TextInput | null>(null);
+  const scroll = useRef<ScrollView | null>(null);
+
+  // The footer +: back to the pantry, ready to type.
+  const setAddHandler = useAddAction((s) => s.setHandler);
+  useFocusEffect(
+    useCallback(() => {
+      setAddHandler(() => {
+        setOpen(null);
+        setEditingPrefs(false);
+        scroll.current?.scrollTo({ y: 0, animated: true });
+        setTimeout(() => pantryInput.current?.focus(), 250);
+      });
+      return () => setAddHandler(null);
+    }, [setAddHandler]),
+  );
 
   const prefs = prefsQ.data ?? null;
   const pantry = pantryQ.data ?? [];
@@ -126,11 +143,13 @@ export default function Recipes() {
 
   return (
     <View style={styles.root}>
-      <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
+      <ScrollView ref={scroll} contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
         <View style={styles.headerRow}>
-          <HardShadow style={styles.iconBtn} onPress={() => (open ? setOpen(null) : router.back())} aria-label="Back">
-            <ArrowLeft size={18} strokeWidth={2.5} color={theme.color.ink} />
-          </HardShadow>
+          {open ? (
+            <HardShadow style={styles.iconBtn} onPress={() => setOpen(null)} aria-label="Back to the pantry">
+              <ArrowLeft size={18} strokeWidth={2.5} color={theme.color.ink} />
+            </HardShadow>
+          ) : null}
           <Text style={styles.title}>What can I cook?</Text>
           {prefs && !open ? (
             <HardShadow style={styles.iconBtn} onPress={() => setEditingPrefs((v) => !v)} aria-label="Recipe settings">
@@ -156,7 +175,12 @@ export default function Recipes() {
           <>
             <HardShadow style={r.card}>
               <Text style={r.h2}>In your kitchen</Text>
-              <PantryChips items={pantry} onAdd={(items) => addItems.mutate(items)} onRemove={(id) => removeItem.mutate(id)} />
+              <PantryChips
+                items={pantry}
+                onAdd={(items) => addItems.mutate(items)}
+                onRemove={(id) => removeItem.mutate(id)}
+                inputRef={pantryInput}
+              />
             </HardShadow>
 
             <HardShadow style={r.card}>

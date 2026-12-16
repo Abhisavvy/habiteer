@@ -121,12 +121,11 @@ export function filesWith<T extends Keyed>(t: T, all: T[]): number {
 }
 
 /**
- * Orders the inbox so each tap files the most: payees with the most payments
- * first. Payments join one group when they share a key, directly or through
- * another payment. Ties between groups go to the newest payment. Inside a
- * group, the payment that files the most in one tap leads, then the newest.
+ * Groups payments into payees: two payments join one group when they share an
+ * identity key, directly or through another payment. A payment with no keys
+ * is a group of its own. Groups keep the input order of their members.
  */
-export function sortByPayee<T extends Keyed>(rows: T[]): T[] {
+export function groupByPayee<T extends Keyed>(rows: T[]): T[][] {
   // Union-find over keys; a keyless payment gets a key of its own.
   const parent = new Map<string, string>();
   const find = (x: string): string => {
@@ -136,23 +135,31 @@ export function sortByPayee<T extends Keyed>(rows: T[]): T[] {
     }
     return x;
   };
-  const rootKey = (t: T) => keysOf(t)[0] ?? `id:${t.id}`;
+  const ownKeys = (t: T) => (keysOf(t).length ? keysOf(t) : [`id:${t.id}`]);
   for (const t of rows) {
-    const ks = keysOf(t).length ? keysOf(t) : [`id:${t.id}`];
+    const ks = ownKeys(t);
     for (const k of ks) if (!parent.has(k)) parent.set(k, k);
     for (const k of ks.slice(1)) parent.set(find(k), find(ks[0]));
   }
-
   const groups = new Map<string, T[]>();
   for (const t of rows) {
-    const g = find(rootKey(t));
+    const g = find(ownKeys(t)[0]);
     if (!groups.has(g)) groups.set(g, []);
     groups.get(g)!.push(t);
   }
+  return [...groups.values()];
+}
 
+/**
+ * Orders the inbox so each tap files the most: payees with the most payments
+ * first (see groupByPayee). Ties between groups go to the newest payment.
+ * Inside a group, the payment that files the most in one tap leads, then the
+ * newest.
+ */
+export function sortByPayee<T extends Keyed>(rows: T[]): T[] {
   const newest = (ts: T[]) => ts.reduce((m, t) => (t.occurredOn > m ? t.occurredOn : m), "");
   const byNewest = (a: T, b: T) => b.occurredOn.localeCompare(a.occurredOn);
-  return [...groups.values()]
+  return groupByPayee(rows)
     .map((members) => {
       const reach = new Map(members.map((t) => [t.id, filesWith(t, members)]));
       return [...members].sort((a, b) => reach.get(b.id)! - reach.get(a.id)! || byNewest(a, b));

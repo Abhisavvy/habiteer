@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type RefObject } from "react";
 import { Pressable, Text, TextInput, View } from "react-native";
 import { X } from "lucide-react-native";
 import { HardShadow } from "@/components/HardShadow";
@@ -15,10 +15,13 @@ export function PantryChips({
   items,
   onAdd,
   onRemove,
+  inputRef,
 }: {
   items: (PantryItem & { id: string })[];
   onAdd: (items: PantryItem[]) => void;
   onRemove: (id: string) => void;
+  /** Lets the Recipes tab's + focus the input. */
+  inputRef?: RefObject<TextInput | null>;
 }) {
   const [draft, setDraft] = useState("");
   const add = () => {
@@ -44,6 +47,7 @@ export function PantryChips({
       )}
       <View style={{ flexDirection: "row", gap: 8 }}>
         <TextInput
+          ref={inputRef}
           style={r.input}
           value={draft}
           onChangeText={setDraft}
