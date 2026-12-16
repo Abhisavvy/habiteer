@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { AppState, Platform } from "react-native";
+import { AppState, Platform, View } from "react-native";
 import { Stack, Redirect, useSegments } from "expo-router";
 import { QueryClient, QueryClientProvider, QueryCache, MutationCache, focusManager } from "@tanstack/react-query";
 import { useFonts } from "expo-font";
@@ -19,7 +19,8 @@ import { useNotificationTapHandler } from "@/features/reminders/useNotificationT
 SplashScreen.preventAutoHideAsync().catch(() => {});
 
 // Habit reminders should still pop a banner/sound if the app is foregrounded.
-Notifications.setNotificationHandler({
+// Phones only: the web build has no reminders.
+if (Platform.OS !== "web") Notifications.setNotificationHandler({
   handleNotification: async () => ({
     shouldShowBanner: true,
     shouldShowList: true,
@@ -92,6 +93,7 @@ export default function RootLayout() {
 
   return (
     <QueryClientProvider client={queryClient}>
+      <View style={webColumn}>
       {!session && !inAuthGroup ? (
         <Redirect href="/(auth)/sign-in" />
       ) : session && inAuthGroup ? (
@@ -109,6 +111,13 @@ export default function RootLayout() {
       {!splashDone && <AppSplash onDone={() => setSplashDone(true)} />}
       {session && <ReminderSyncMount />}
       <ConnectionToast />
+      </View>
     </QueryClientProvider>
   );
 }
+
+// Desktop view: on a wide screen the app sits in a phone-width column.
+const webColumn =
+  Platform.OS === "web"
+    ? { flex: 1, width: "100%" as const, maxWidth: 480, alignSelf: "center" as const, overflow: "hidden" as const }
+    : { flex: 1 };

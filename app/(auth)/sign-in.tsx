@@ -1,10 +1,11 @@
 import { useEffect, useState } from "react";
-import { View, Text, TextInput, Pressable, Image, StyleSheet, Alert, ActivityIndicator } from "react-native";
+import { View, Text, TextInput, Pressable, Image, StyleSheet, Alert, ActivityIndicator, Platform } from "react-native";
 import { Eye, EyeOff } from "lucide-react-native";
 import * as WebBrowser from "expo-web-browser";
 import * as QueryParams from "expo-auth-session/build/QueryParams";
 import { fetchEnabledProviders, isProviderEnabled } from "@/features/auth/providers";
 import { supabase } from "@/lib/supabase/client";
+import { webRedirectUrl } from "@/lib/web/webAlert";
 import { HardShadow } from "@/components/HardShadow";
 import { theme } from "@/constants/theme";
 import { fonts } from "@/constants/fonts";
@@ -57,9 +58,21 @@ export default function SignIn() {
   };
 
   const withGoogle = async () => {
+    // Web build (desktop view): Google sends this same tab back to the app's
+    // root, where the Supabase client reads the session from the URL.
+    if (Platform.OS === "web") {
+      const redirectTo = webRedirectUrl(window.location.origin, process.env.EXPO_PUBLIC_WEB_BASE_URL ?? "");
+      // select_account: always show Google's chooser, or Chrome's own account signs in silently.
+      const { error } = await supabase.auth.signInWithOAuth({
+        provider: "google",
+        options: { redirectTo, queryParams: { prompt: "select_account" } },
+      });
+      if (error) Alert.alert("Google sign-in failed", error.message);
+      return;
+    }
     const { data, error } = await supabase.auth.signInWithOAuth({
       provider: "google",
-      options: { redirectTo: GOOGLE_REDIRECT_TO, skipBrowserRedirect: true },
+      options: { redirectTo: GOOGLE_REDIRECT_TO, skipBrowserRedirect: true, queryParams: { prompt: "select_account" } },
     });
     if (error) return Alert.alert("Google sign-in failed", error.message);
     // Previously a silent return: the tap did nothing at all and gave no reason,

@@ -372,10 +372,40 @@ async function handleRecipe(req, deps) {
   const id = await deps.saveRecipe(req.userId, result.recipe);
   return reply(200, "ok", { id, recipe: result.recipe });
 }
+
+// src/features/recipes/cors.ts
+var DEFAULT_ALLOWED_HEADERS = "authorization, x-client-info, apikey, content-type, x-region";
+var HEADER_LIST = /^[A-Za-z0-9-]+(\s*,\s*[A-Za-z0-9-]+)*$/;
+var ORIGIN = /^https?:\/\/[A-Za-z0-9.-]+(:\d{1,5})?$/;
+function parseOrigins(raw) {
+  const out = [];
+  for (const part of (raw ?? "").split(",")) {
+    const origin = part.trim().replace(/\/$/, "");
+    if (ORIGIN.test(origin) && !out.includes(origin)) out.push(origin);
+  }
+  return out;
+}
+function corsHeaders(origin, allowed, requested) {
+  if (!origin || !allowed.includes(origin)) return {};
+  const headers = requested && HEADER_LIST.test(requested.trim()) ? requested.trim() : DEFAULT_ALLOWED_HEADERS;
+  return {
+    "Access-Control-Allow-Origin": origin,
+    Vary: "Origin",
+    "Access-Control-Allow-Methods": "POST, OPTIONS",
+    "Access-Control-Allow-Headers": headers,
+    "Access-Control-Max-Age": "86400"
+  };
+}
+function preflightStatus(cors) {
+  return cors["Access-Control-Allow-Origin"] ? 204 : 403;
+}
 export {
   ModelBusyError,
   ModelError,
   RECIPE_DAILY_CAP,
+  corsHeaders,
   geminiModel,
-  handleRecipe
+  handleRecipe,
+  parseOrigins,
+  preflightStatus
 };
