@@ -6,3 +6,4 @@ export { handleRecipe } from "./handler";
 export type { RecipeDeps, RecipeResponse } from "./handler";
 export { geminiModel, ModelBusyError, ModelError } from "./gemini";
 export { RECIPE_DAILY_CAP } from "./constants";
+export { corsHeaders, parseOrigins, preflightStatus } from "./cors";

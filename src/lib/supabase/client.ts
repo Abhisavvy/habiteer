@@ -1,4 +1,5 @@
 import "react-native-url-polyfill/auto";
+import { Platform } from "react-native";
 import { createClient } from "@supabase/supabase-js";
 import * as SecureStore from "expo-secure-store";
 
@@ -31,11 +32,15 @@ if (!supabaseUrl || !supabaseAnonKey) {
   );
 }
 
+// The web build (desktop view) has no SecureStore: it keeps the session in
+// the browser's own storage, and reads Google's redirect back from the URL.
+const web = Platform.OS === "web";
+
 export const supabase = createClient(supabaseUrl, supabaseAnonKey, {
   auth: {
-    storage: secureStorage,
+    ...(web ? {} : { storage: secureStorage }),
     autoRefreshToken: true,
     persistSession: true,
-    detectSessionInUrl: false,
+    detectSessionInUrl: web,
   },
 });

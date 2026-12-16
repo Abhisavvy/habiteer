@@ -88,6 +88,10 @@ const config: ExpoConfig = {
   slug: "habiteer",
   scheme: "habiteer", // deep-link scheme for OAuth redirect
   icon: "./assets/icon.png",
+  // Desktop view: the web build is hosted on GitHub Pages under /habiteer.
+  // scripts/deploy-web.sh sets WEB_BASE_URL; native builds and local web dev leave it unset.
+  web: { output: "single", favicon: "./assets/icon.png" },
+  ...(process.env.WEB_BASE_URL ? { experiments: { baseUrl: process.env.WEB_BASE_URL } } : {}),
   android: {
     package: "com.habiteer.app",
     adaptiveIcon: {

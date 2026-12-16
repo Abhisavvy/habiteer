@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { View, Text, Pressable, TextInput, StyleSheet, ScrollView, ActivityIndicator } from "react-native";
+import { View, Text, Pressable, TextInput, StyleSheet, ScrollView, ActivityIndicator, Platform } from "react-native";
 import { router } from "expo-router";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { ArrowLeft } from "lucide-react-native";
@@ -204,13 +204,16 @@ export default function Profile() {
             <Text style={styles.settingLabel}>📳 Haptics</Text>
             <ToggleSwitch on={hapticsOn} onPress={onToggleHaptics} />
           </View>
-          <View style={styles.settingRow}>
-            <View style={{ flex: 1 }}>
-              <Text style={styles.settingLabel}>🔔 Reminders</Text>
-              <Text style={styles.settingHint}>Set a time per habit when adding or editing it</Text>
+          {/* Reminders are a phone feature; the desktop (web) view has none. */}
+          {Platform.OS !== "web" ? (
+            <View style={styles.settingRow}>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.settingLabel}>🔔 Reminders</Text>
+                <Text style={styles.settingHint}>Set a time per habit when adding or editing it</Text>
+              </View>
+              <ToggleSwitch on={remindersOn} onPress={onToggleReminders} />
             </View>
-            <ToggleSwitch on={remindersOn} onPress={onToggleReminders} />
-          </View>
+          ) : null}
           <View style={[styles.settingRow, styles.settingRowLast]}>
             <Text style={[styles.settingLabel, styles.settingLabelMuted]}>🌙 Dark mode</Text>
             <Text style={styles.soonBadge}>SOON</Text>

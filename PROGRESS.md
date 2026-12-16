@@ -3418,3 +3418,37 @@ Plan: `PLAN-groceries.md` (GO 2026-12-16; the Recipes tab becomes Food; Zepto is
 ### Open
 - A daily scheduled import that reads new Zepto orders from Chrome is written but not created: auto mode blocked it (an unattended task driving the owner's Chrome on a shopping site). It waits on the owner's say-so. Until then, new orders are imported on request.
 - Reading Zepto through the Mac's own Chrome control needs Chrome's "Allow JavaScript from Apple Events". Not turned on.
+
+## Desktop view: the web build on GitHub Pages (16 Dec)
+
+The owner asked to use and change things from the desktop too. GO 2026-12-16: host on GitHub Pages, and Claude adds the redirect URL in Supabase.
+
+### What shipped
+- **Live:** https://abhisavvy.github.io/habiteer/ is the same app, built for the web. In Chrome, "Install page as app" gives it its own window and Dock icon.
+- **`npm run web:deploy`** (`scripts/deploy-web.sh`):
+  - It exports with base path `/habiteer`.
+  - It copies `index.html` to `404.html`, so deep links reach the router, and adds `.nojekyll`, because Jekyll would drop `_expo/`.
+  - It force-pushes the build to the `gh-pages` branch.
+  - Only `EXPO_PUBLIC_*` values reach the bundle: the Supabase URL and anon key, plus a Google client ID that nothing reads.
+- **Fixes so the web build runs:**
+  - The Android widget's headless task registers on Android only (`index.js`).
+  - On the web, Supabase keeps the session in browser storage and reads Google's redirect from the URL. SecureStore is phones only.
+  - Google sign-in on the web redirects the same tab to the app's root (`webRedirectUrl`).
+  - Reminders, notification taps and the widget sync have `.web` stand-ins that do nothing. Profile hides the Reminders switch on the web.
+  - `Alert.alert` does nothing in react-native-web, so the web build routes it to browser dialogs (`runAlert`): one button is an alert, cancel plus an action is a confirm.
+  - On a wide screen the app sits in a 480 px column on the ink colour.
+- **Supabase:** `https://abhisavvy.github.io/habiteer/**` added to the auth Redirect URLs, next to `habiteer://`. Done in the dashboard, so no CLI token was read.
+
+### Verification
+- Unit tests for `runAlert` and `webRedirectUrl`. Mac: 573 unit tests; `tsc` clean.
+- Local web build in Chrome: the sign-in screen renders in the column with no console errors. Same on the live Pages URL.
+
+### Open
+- Screens after sign-in are not yet checked on the web. They need the owner's own Google sign-in.
+- The web build has no reminders and no widget, by design.
+
+### Bug: recipes failed on the web build (16 Dec)
+- Symptom: Food → Cook showed "No connection" on the web; the phone was fine.
+- Cause: the recipe Edge Function answered the browser's CORS preflight (OPTIONS) with 405 and sent no CORS headers. Native apps send no Origin, so they never hit this.
+- Fix: `src/features/recipes/cors.ts` (`parseOrigins`, `corsHeaders`, `preflightStatus`, 12 tests) wired into `supabase/functions/recipe/index.ts`. Only origins in the `WEB_ORIGINS` secret get CORS headers; other sites get 403 on preflight. The JWT check on POST is unchanged.
+- Live: `WEB_ORIGINS` set (Pages site + local Expo web), recipe redeployed, preflight checked with curl (site 204, other origin 403). 585 unit tests green, tsc clean, edge bundles current.

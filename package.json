@@ -21,6 +21,7 @@
     "money:rekey": "tsx scripts/rekey-payees.ts",
     "money:reconcile": "tsx scripts/reconcile-statement.ts",
     "food:zepto": "tsx scripts/import-zepto.ts",
+    "web:deploy": "bash scripts/deploy-web.sh",
     "ios": "expo run:ios",
     "postinstall": "patch-package"
   },

@@ -8,9 +8,19 @@
  * GEMINI_API_KEY and RECIPE_MODEL (set with `npx supabase secrets set`).
  * Without them the function answers 503 not_configured. Logs carry error
  * messages only, never pantry contents.
+ *
+ * WEB_ORIGINS (optional): comma-separated origins the web build is served
+ * from. Only these get CORS headers, so only they can call from a browser.
  */
 import { createClient } from "npm:@supabase/supabase-js@2";
-import { geminiModel, handleRecipe, RECIPE_DAILY_CAP } from "../_shared/recipes.js";
+import {
+  corsHeaders,
+  geminiModel,
+  handleRecipe,
+  parseOrigins,
+  preflightStatus,
+  RECIPE_DAILY_CAP,
+} from "../_shared/recipes.js";
 
 const MAX_BODY_BYTES = 16_384;
 
@@ -21,9 +31,10 @@ const GEMINI_API_KEY = Deno.env.get("GEMINI_API_KEY") ?? "";
 const RECIPE_MODEL = Deno.env.get("RECIPE_MODEL") ?? "";
 /** Local smoke tests only. Unset in production, so the real Gemini address is used. */
 const GEMINI_BASE_URL = Deno.env.get("GEMINI_BASE_URL") || undefined;
+const WEB_ORIGINS = parseOrigins(Deno.env.get("WEB_ORIGINS"));
 
-function json(status: number, payload: unknown): Response {
-  return new Response(JSON.stringify(payload), { status, headers: { "content-type": "application/json" } });
+function json(status: number, payload: unknown, cors: Record<string, string>): Response {
+  return new Response(JSON.stringify(payload), { status, headers: { "content-type": "application/json", ...cors } });
 }
 
 /** Reads the body as text, refusing more than `max` bytes while streaming. */
@@ -52,20 +63,27 @@ async function readCapped(req: Request, max: number): Promise<string | null> {
 }
 
 Deno.serve(async (req) => {
-  if (req.method !== "POST") return json(405, { status: "method_not_allowed" });
-  if (!GEMINI_API_KEY || !RECIPE_MODEL) return json(503, { status: "not_configured" });
+  // The bundle is plain JS, so restate corsHeaders' return type for Deno.
+  const cors = corsHeaders(
+    req.headers.get("origin"),
+    WEB_ORIGINS,
+    req.headers.get("access-control-request-headers"),
+  ) as Record<string, string>;
+  if (req.method === "OPTIONS") return new Response(null, { status: preflightStatus(cors), headers: cors });
+  if (req.method !== "POST") return json(405, { status: "method_not_allowed" }, cors);
+  if (!GEMINI_API_KEY || !RECIPE_MODEL) return json(503, { status: "not_configured" }, cors);
 
   const jwt = (req.headers.get("authorization") ?? "").replace(/^Bearer\s+/i, "");
   const { data: auth, error: authError } = await admin.auth.getUser(jwt);
-  if (authError || !auth.user) return json(401, { status: "unauthorized" });
+  if (authError || !auth.user) return json(401, { status: "unauthorized" }, cors);
 
   const text = await readCapped(req, MAX_BODY_BYTES);
-  if (text === null) return json(413, { status: "too_large" });
+  if (text === null) return json(413, { status: "too_large" }, cors);
   let body: unknown;
   try {
     body = JSON.parse(text);
   } catch {
-    return json(400, { status: "bad_request" });
+    return json(400, { status: "bad_request" }, cors);
   }
 
   try {
@@ -89,9 +107,9 @@ Deno.serve(async (req) => {
         },
       },
     );
-    return json(res.httpStatus, res.payload);
+    return json(res.httpStatus, res.payload, cors);
   } catch (err) {
     console.error("recipe failed:", (err as Error).message);
-    return json(500, { status: "error" });
+    return json(500, { status: "error" }, cors);
   }
 });
