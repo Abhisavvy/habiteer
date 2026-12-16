@@ -20,6 +20,7 @@
     "money:replay": "tsx scripts/replay-unparsed.ts",
     "money:rekey": "tsx scripts/rekey-payees.ts",
     "money:reconcile": "tsx scripts/reconcile-statement.ts",
+    "food:zepto": "tsx scripts/import-zepto.ts",
     "ios": "expo run:ios",
     "postinstall": "patch-package"
   },

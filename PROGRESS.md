@@ -3382,3 +3382,39 @@ Plan: `PLAN-income.md` (GO 2026-12-16: separate in/out rules, plus a Money in li
 ### Open
 - A payee's cashback and its refunds share one credit rule. Re-file one by hand when they differ.
 - Categories are owner-writable, so a category's kind could be changed to income outside the app. A debit already ruled into it would then count as nothing. The app has no screen that changes a kind.
+
+## Food: groceries that remember, and Zepto orders in (16 Dec)
+
+Plan: `PLAN-groceries.md` (GO 2026-12-16; the Recipes tab becomes Food; Zepto is read from the owner's Chrome).
+
+### What shipped
+- **Food tab:** two parts, Groceries and Cook. The footer + opens Groceries, ready to type.
+- **Groceries:**
+  - `pantry_items` gains `quantity`, `unit` (g, kg, ml, L, pcs, dozen, pack, bunch) and `in_stock`.
+  - Logging an item once is enough: after it runs out it stays remembered with its last unit, so restocking is one tap on its chip and an amount.
+  - In-stock rows step with − and + (100 g, 250 ml, half a kg or L, one of anything else). Reaching zero, or ×, marks it ran out.
+  - Buying more of something in stock adds to it, converting g↔kg and ml↔L.
+  - "Forget" (long-press) is the only delete.
+- **Cook:** sends in-stock items with amounts, as "paneer (200 g)". The recipe function accepts `{ name, amount }` items next to plain names, so the old app still works.
+  - An amount must be a number and a known unit, or the request is refused before any model call.
+  - The prompt says amounts are what's in stock.
+- **Zepto:**
+  - `parseZeptoOrder` reads an order page's text: lines, pack sizes, units and prices, across shipments.
+  - `parsePack` turns "1 pack (70 g)", "900 g - 1 kg" or "2 x 200 g" into one amount.
+  - `suggestItem` names the grocery from a kitchen-word list. Household and other non-food products come back "not food".
+  - `npm run food:zepto` stores order lines in `grocery_lines`. Lines with a rule in `grocery_rules` file themselves; the rest wait in "From Zepto" on Groceries. One tap files a line and remembers the product. "File N as ticked" does them all.
+  - Lines are importer-only (no client insert). A line adds to stock only when it is first stored, so a re-run adds nothing.
+- **First import:** the 5 delivered orders from 9 to 16 Dec, 24 lines, all waiting to sort. 23 have a suggestion. Older orders were left out, because that food is likely eaten.
+
+### Verification
+- Harness: 12 PGlite tests (grocery columns, both new tables' RLS and checks, the importer against the database including the re-run). Letting the app insert a line fails a test.
+- Cloud: 509 tests. Mac: 569 unit tests; `tsc` clean.
+- Real names: the suggestions were checked against the owner's real order lines locally, not committed. Fixtures are invented.
+- Live:
+  - Backup first. Migration `0015` (2 tables, 3 columns, 2 FKs; additive, reviewed) ran with constants, `rls.sql` and `rpc.sql` in one transaction. RLS is on for every table; 3 policies on the new tables.
+  - `recipe` redeployed. With amounts it returned 3 dishes; a bad amount got 400.
+- APK built (arm64, JDK 17). The bundle has the Groceries, From Zepto and Cook screens. Not yet seen on a device.
+
+### Open
+- A daily scheduled import that reads new Zepto orders from Chrome is written but not created: auto mode blocked it (an unattended task driving the owner's Chrome on a shopping site). It waits on the owner's say-so. Until then, new orders are imported on request.
+- Reading Zepto through the Mac's own Chrome control needs Chrome's "Allow JavaScript from Apple Events". Not turned on.

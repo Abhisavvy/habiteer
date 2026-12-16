@@ -6,7 +6,7 @@ export type PantryItem = { name: string; key: string };
 const NOT_PLURAL = new Set(["hummus", "swiss", "asparagus", "couscous", "molasses", "peas", "oats", "lentils", "greens"]);
 
 /** Lower-cased singular form of one word: "tomatoes" -> "tomato", "chillies" -> "chilli", "eggs" -> "egg". */
-function singular(word: string): string {
+export function singular(word: string): string {
   if (word.length <= 3 || NOT_PLURAL.has(word) || word.endsWith("ss") || word.endsWith("us")) return word;
   if (word.endsWith("ies")) return `${word.slice(0, -3)}i`;
   if (word.endsWith("oes")) return word.slice(0, -2);

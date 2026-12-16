@@ -12,8 +12,18 @@ export type TimeCap = 15 | 30 | 45;
 
 export type RecipePrefs = { diet: Diet; spice: Spice; servings: number };
 
-/** What the person asked for: their pantry, a cuisine, a time cap and their settings. */
-export type RecipeAsk = { pantry: string[]; cuisine: CuisineId; minutes: TimeCap; prefs: RecipePrefs };
+/**
+ * What the person asked for: their pantry, a cuisine, a time cap and their
+ * settings. `amounts` maps a pantry name to what's in stock ("200 g"), for
+ * the items that have one; every amount passed validAmount().
+ */
+export type RecipeAsk = {
+  pantry: string[];
+  cuisine: CuisineId;
+  minutes: TimeCap;
+  prefs: RecipePrefs;
+  amounts?: Record<string, string>;
+};
 
 /** One of the three short options shown before a full recipe is fetched. */
 export type RecipeOption = {
