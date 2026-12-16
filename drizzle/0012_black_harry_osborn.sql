@@ -1,0 +1,1 @@
+ALTER TABLE "transactions" ADD COLUMN "match_keys" text[];

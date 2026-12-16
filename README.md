@@ -24,11 +24,12 @@ npx expo install --fix   # aligns native package versions to your Expo SDK
 
 ### 4. Database schema
 ```bash
-npm run db:generate    # generate migration from src/lib/db/schema.ts
-npm run db:push        # apply to Supabase
+npm run db:generate    # generate the next drizzle/00NN_*.sql from src/lib/db/schema.ts
+# apply only that file's additive statements (CREATE TABLE / ADD COLUMN / CREATE INDEX / ADD CONSTRAINT), in one transaction
 npm run db:gen-sql      # regenerate generated/constants.sql from the gamification lib
 npm run db:apply-sql    # apply generated constants + rls.sql + rpc.sql via DATABASE_URL
 ```
+Do not use `npm run db:push`. On this schema it disables RLS on every table and drops every policy, the leaderboard view and the check constraints.
 
 ### 5. Android SDK (one-time, for the dev client — see "Run" below)
 Expo Go **cannot** run this app — the home-screen widget needs a custom

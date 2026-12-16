@@ -37,6 +37,13 @@ export const STARTER_HABITS: StarterHabit[] = [
 ];
 
 /**
+ * The habit that "I cooked it" on the recipe screen completes. Not a starter
+ * habit: the recipe screen offers it the first time someone cooks, so it shows
+ * up when it means something instead of padding the empty state.
+ */
+export const COOK_AT_HOME: StarterHabit = { name: "Cook at home", emoji: "🍳", difficulty: "medium", goalType: "build" };
+
+/**
  * Expands a preset into the same form values the add panel would submit.
  *
  * Every field a hand-made habit gets is set explicitly — a starter habit is a
