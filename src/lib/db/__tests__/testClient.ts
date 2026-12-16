@@ -86,6 +86,51 @@ export async function cleanupLedgerByRefId(refId: string) {
   await admin((c) => c.query(`delete from coin_ledger where ref_id = $1`, [refId]));
 }
 
+/**
+ * Deletes every `[TEST]` trackable the test account still owns, with its
+ * completions, pledges, their ledger rows and any recipe link to it. Runs once
+ * before the RPC suite.
+ *
+ * A run that is killed mid-test never reaches its `finally` cleanup. Its
+ * leftover completions keep counting toward the account's total XP, which
+ * shifts its level for every later run. One orphan funding habit (1,359 XP)
+ * made the two level-5 freeze-token tests land on level 6 for days.
+ *
+ * Only money.test.ts shares this account, and it creates no trackables, so the
+ * sweep can't race a file running in parallel.
+ */
+export async function sweepOrphanTestData(): Promise<number> {
+  const uid = await testUserId();
+  return admin(async (c) => {
+    const orphans = `select id from trackables where user_id = $1 and name like '[TEST]%'`;
+    await c.query("begin");
+    try {
+      await c.query(
+        `delete from coin_ledger where user_id = $1 and ref_id in (
+           select id from completions where trackable_id in (${orphans})
+           union all
+           select id from goals where trackable_id in (${orphans}))`,
+        [uid]
+      );
+      await c.query(`delete from goals where trackable_id in (${orphans})`, [uid]);
+      await c.query(`delete from completions where trackable_id in (${orphans})`, [uid]);
+      await c.query(
+        `update recipe_prefs set cook_trackable_id = null where cook_trackable_id in (${orphans})`,
+        [uid]
+      );
+      const { rowCount } = await c.query(
+        `delete from trackables where user_id = $1 and name like '[TEST]%'`,
+        [uid]
+      );
+      await c.query("commit");
+      return rowCount ?? 0;
+    } catch (e) {
+      await c.query("rollback");
+      throw e;
+    }
+  });
+}
+
 export async function cleanupTrackable(id: string) {
   // coin_ledger rows for completions are keyed by ref_id = completion.id, not
   // trackable id — so delete them via a subquery rather than a second round trip.
