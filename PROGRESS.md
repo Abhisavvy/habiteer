@@ -3612,3 +3612,27 @@ From the code review, batch 2. App only; no database change.
 
 ### Verification
 - 23 new unit tests, red first. 700 pass, tsc clean.
+
+## Review batch 3: game logic (16 Dec, night)
+
+From the code review, batch 3. Migration 0018 plus constants, RLS and RPC in one transaction, applied after `npm run db:backup`.
+
+### Freeze tokens
+- **Bridges are recorded.** `freeze_bridges` holds each day, or week/month start, that a token bridged, tied to the completion that spent it. Undo deletes them with the completion and refunds the token. Before, nothing recorded a bridge, so the next day's walk met the same gap and paid again.
+- **Walks count a bridged day as done**, both in `fn_complete_trackable` and in `streak.ts` (`opts.bridged`, tested). Today, Profile, Stats and the widgets load the bridges, so a bridged streak no longer shows as broken in the app.
+- **Tokens only cover a gap the streak continues past.** Found while testing: the walk spent a token on the gap before a streak even began, every day, until tokens ran out. `day_gap_bridgeable` and `period_gap_bridgeable` look back over the run of misses. A token is spent only when a done or bridged day lies behind it and the tokens cover the whole run. These helpers are internal and closed to clients.
+
+### Wallet and completions
+- **`fn_wallet()`** returns coins, total XP and freeze tokens in one call, with RLS scoping. Balance, level and freeze tokens read from it. Summing ledger rows and completions on the phone stopped at 1,000 rows.
+- **Completions load for 400 days, every page** (`fetchAllPages`, tested), newest first, with named columns. Level comes from the server's XP total, not from these rows.
+- **`coin_ledger(user_id)` index** added. The ledger had only its primary key.
+
+### App
+- **No double taps.** A pop-up runs one action per opening (`exitGate`, tested). A second tap during the exit animation used to redeem or delete twice.
+- **No fake level-up.** The level a level-up is measured against is seeded from the loaded wallet (`seedKnownLevel`, `isLevelUp`, tested). Seeding it before data loaded read level 1, so every launch's first completion showed "LEVEL N!".
+
+### Verification
+- Unit: 14 new tests, red first. 712 pass, tsc clean.
+- Live DB: `imports/apply-batch3.mjs` runs 12 scenarios on throwaway habits, each rolled back. The red run failed 7. The dry run then exposed the gap-before-a-streak drain, which was fixed test-first with two more scenarios. All 12 pass after the commit, including a week habit, Undo, and the wallet matching the ledger and completion sums.
+- From outside: `fn_wallet` refuses the public key (401). `freeze_bridges` shows it nothing. The gap helpers are not exposed.
+- `rpc.test.ts` gains a case for the gap before a streak. It is not run until batch 6.

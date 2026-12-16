@@ -19,10 +19,12 @@ import {
   useCompletionsQuery,
   useCoinBalanceQuery,
   useFreezeBalanceQuery,
+  useFreezeBridgesQuery,
+  useLevelQuery,
   useCompleteTrackable,
   useUndoCompletion,
 } from "@/features/completions/useCompletions";
-import { trackableStatus, overallProgress, daysSinceLastActivity } from "@/features/completions/derived";
+import { daysSinceLastActivity, isLevelUp, overallProgress, seedKnownLevel, trackableStatus } from "@/features/completions/derived";
 import { LevelBar } from "@/features/completions/components/LevelBar";
 import { useFloatingXp, FloatingXpOverlay } from "@/features/completions/components/FloatingXp";
 import { LevelUpOverlay } from "@/features/completions/components/LevelUpOverlay";
@@ -64,6 +66,8 @@ export default function Home() {
   const { data: profile } = useProfileQuery();
   const { data: coinBalance } = useCoinBalanceQuery();
   const { data: freezeBalance } = useFreezeBalanceQuery();
+  const { data: level } = useLevelQuery();
+  const { data: bridges } = useFreezeBridgesQuery();
   const { data: goals, refetch: refetchGoals } = useGoalsQuery();
   const createMutation = useCreateTrackable();
   const updateMutation = useUpdateTrackable();
@@ -92,11 +96,12 @@ export default function Home() {
   const todayStr = today();
   const dueToday = trackables ? filterDueToday(trackables, todayStr) : [];
   const allCompletions = completions ?? [];
-  const progress = overallProgress(allCompletions);
+  const progress = level ?? overallProgress(0);
 
+  // Seeded from the loaded wallet only, never from the level-1 placeholder above.
   useEffect(() => {
-    if (lastKnownLevel.current === null) lastKnownLevel.current = progress.level;
-  }, [progress.level]);
+    lastKnownLevel.current = seedKnownLevel(lastKnownLevel.current, level?.level);
+  }, [level?.level]);
 
   useEffect(() => {
     if (lastKnownFreeze.current === null && freezeBalance !== undefined) lastKnownFreeze.current = freezeBalance;
@@ -147,7 +152,7 @@ export default function Home() {
     completeMutation.mutate(t.id, {
       onSuccess: (result) => {
         if (result.xp > 0) spawn(result.xp, anchor);
-        const leveledUp = lastKnownLevel.current !== null && result.level.level > lastKnownLevel.current;
+        const leveledUp = isLevelUp(lastKnownLevel.current, result.level.level);
         // Level-up gets its own celebratory cue; otherwise the completion cue.
         if (leveledUp) {
           const freezeGained = Math.max(0, result.freezeTokens - (lastKnownFreeze.current ?? result.freezeTokens));
@@ -166,7 +171,7 @@ export default function Home() {
     });
   };
 
-  const dueStatuses = dueToday.map((t) => trackableStatus(t, allCompletions, todayStr));
+  const dueStatuses = dueToday.map((t) => trackableStatus(t, allCompletions, todayStr, bridges ?? []));
   const doneCount = dueStatuses.filter((s) => s.isDoneToday).length;
   const dateLabel = new Date().toLocaleDateString("en-US", { weekday: "long", month: "short", day: "numeric" });
 

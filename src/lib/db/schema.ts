@@ -1,4 +1,4 @@
-import { pgTable, uuid, text, integer, bigint, boolean, timestamp, date, unique, jsonb, numeric } from "drizzle-orm/pg-core";
+import { pgTable, uuid, text, integer, bigint, boolean, timestamp, date, unique, jsonb, numeric, primaryKey } from "drizzle-orm/pg-core";
 
 export const profiles = pgTable("profiles", {
   id: uuid("id").primaryKey(), // == auth.users.id
@@ -54,6 +54,23 @@ export const coinLedger = pgTable("coin_ledger", {
   refId: uuid("ref_id"),
   createdAt: timestamp("created_at").defaultNow(),
 });
+
+/**
+ * Days (or week/month starts) a freeze token bridged for a habit, written by
+ * fn_complete_trackable (review batch 3). Every later streak walk counts a
+ * bridged day as done, so one gap costs one token. Rows go with the
+ * completion that spent the token, so Undo removes them. Read-only to clients.
+ */
+export const freezeBridges = pgTable(
+  "freeze_bridges",
+  {
+    trackableId: uuid("trackable_id").notNull().references(() => trackables.id, { onDelete: "cascade" }),
+    userId: uuid("user_id").notNull().references(() => profiles.id),
+    bridgedOn: date("bridged_on").notNull(),
+    completionId: uuid("completion_id").notNull().references(() => completions.id, { onDelete: "cascade" }),
+  },
+  (t) => ({ pk: primaryKey({ columns: [t.trackableId, t.bridgedOn] }) })
+);
 
 export const freezeTokens = pgTable("freeze_tokens", {
   userId: uuid("user_id").primaryKey().references(() => profiles.id),

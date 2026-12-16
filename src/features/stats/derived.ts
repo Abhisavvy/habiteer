@@ -1,7 +1,8 @@
 import { currentStreak, longestStreakEver } from "@/features/gamification/streak";
 import { weekday, weekStart, nextDay, prevPeriodStart, type ISODate } from "@/features/gamification/dates";
 import type { Trackable } from "@/features/trackables/api";
-import type { Completion } from "@/features/completions/api";
+import type { Completion, FreezeBridge } from "@/features/completions/api";
+import { bridgedFor } from "@/features/completions/derived";
 
 const MAX_LOOKBACK = 4000; // ~11 years; same safety bound as streak.ts's day-walk
 
@@ -20,12 +21,18 @@ export type HabitStats = {
 /** Per-habit stats for the gamified stats page — completion rate, streaks,
  * lifetime coins earned. Reuses the same streak functions Profile and
  * TrackableCard already call, so this can't drift from the app's own rules. */
-export function habitStats(trackable: Trackable, completions: Completion[], today: ISODate): HabitStats {
+/** Bridged days count toward the streaks (not toward the completion rate: a bridge is not a completion). */
+export function habitStats(trackable: Trackable, completions: Completion[], today: ISODate, bridges: FreezeBridge[] = []): HabitStats {
   const own = completions.filter((c) => c.trackableId === trackable.id);
   const dates = own.map((c) => c.completedOn);
   const coinsEarned = own.reduce((sum, c) => sum + c.coinsEarned, 0);
 
-  const opts = { weekdays: trackable.weekdays ?? undefined, period: trackable.period ?? undefined, quota: trackable.quota };
+  const opts = {
+    weekdays: trackable.weekdays ?? undefined,
+    period: trackable.period ?? undefined,
+    quota: trackable.quota,
+    bridged: bridgedFor(trackable.id, bridges),
+  };
   const streak = trackable.kind === "habit" ? currentStreak(dates, opts, today) : 0;
   const longest = trackable.kind === "habit" ? longestStreakEver(dates, opts, today) : 0;
 
@@ -81,13 +88,17 @@ export type BestStreak = { trackableId: string; name: string; emoji: string; str
  * "records" framing PLAN.md §11 describes ("beat your longest streak").
  * Archived habits are excluded, same accepted limitation as Profile's own
  * longest-streak calc (their old period/weekdays config isn't fetched client-side). */
-export function bestStreakHabit(trackables: Trackable[], completions: Completion[], today: ISODate): BestStreak | null {
+export function bestStreakHabit(trackables: Trackable[], completions: Completion[], today: ISODate, bridges: FreezeBridge[] = []): BestStreak | null {
   let best: BestStreak | null = null;
   for (const t of trackables) {
     if (t.kind !== "habit") continue;
     const dates = completions.filter((c) => c.trackableId === t.id).map((c) => c.completedOn);
     if (dates.length === 0) continue;
-    const streak = longestStreakEver(dates, { weekdays: t.weekdays ?? undefined, period: t.period ?? undefined, quota: t.quota }, today);
+    const streak = longestStreakEver(
+      dates,
+      { weekdays: t.weekdays ?? undefined, period: t.period ?? undefined, quota: t.quota, bridged: bridgedFor(t.id, bridges) },
+      today
+    );
     if (!best || streak > best.streak) best = { trackableId: t.id, name: t.name, emoji: t.emoji, streak };
   }
   return best;

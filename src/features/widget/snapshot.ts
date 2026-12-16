@@ -1,6 +1,6 @@
 import type { ISODate } from "@/features/gamification/dates";
 import type { Trackable } from "@/features/trackables/api";
-import type { Completion } from "@/features/completions/api";
+import type { Completion, FreezeBridge } from "@/features/completions/api";
 import { taskCoins } from "@/features/gamification/coins";
 import { filterDueToday } from "@/features/trackables/today";
 import { trackableStatus, overallProgress } from "@/features/completions/derived";
@@ -59,14 +59,16 @@ export function buildWidgetSnapshot(
   trackables: Trackable[],
   completions: Completion[],
   coinBalance: number,
+  totalXp: number,
   today: ISODate,
   maxRows: number,
   displayName: string = "",
-  questClaims: { questId: string; week: ISODate }[] = []
+  questClaims: { questId: string; week: ISODate }[] = [],
+  bridges: FreezeBridge[] = []
 ): WidgetSnapshot {
   const dueToday = filterDueToday(trackables, today);
 
-  const withStatus = dueToday.map((t) => ({ t, status: trackableStatus(t, completions, today) }));
+  const withStatus = dueToday.map((t) => ({ t, status: trackableStatus(t, completions, today, bridges) }));
 
   const topStreak = withStatus.reduce((max, { status }) => Math.max(max, status.streak), 0);
 
@@ -82,7 +84,7 @@ export function buildWidgetSnapshot(
     isDone: status.isDoneToday,
   }));
 
-  const { level, intoLevel, need } = overallProgress(completions);
+  const { level, intoLevel, need } = overallProgress(totalXp);
 
   const featured = featuredQuestStatus(completions, questClaims, today);
   const featuredQuest = featured

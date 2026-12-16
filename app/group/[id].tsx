@@ -5,8 +5,7 @@ import { HardShadow } from "@/components/HardShadow";
 import { Halftone } from "@/components/Halftone";
 import { theme } from "@/constants/theme";
 import { fonts } from "@/constants/fonts";
-import { useCompletionsQuery } from "@/features/completions/useCompletions";
-import { overallProgress } from "@/features/completions/derived";
+import { useCompletionsQuery, useLevelQuery } from "@/features/completions/useCompletions";
 import { useGroupDetailQuery, useGroupActivityQuery } from "@/features/groups/useGroups";
 import { groupStreak, membersDoneToday } from "@/features/groups/streak";
 import { today } from "@/features/trackables/today";
@@ -25,7 +24,7 @@ const SHARED_REWARD_CREATE_LEVEL = 3;
 export default function GroupDetail() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { data: completions } = useCompletionsQuery();
-  const { level } = overallProgress(completions ?? []);
+  const level = useLevelQuery().data?.level ?? 1;
   const { data: group, isLoading, error } = useGroupDetailQuery(id);
   const { data: activity } = useGroupActivityQuery(id);
   const myId = useAuth((s) => s.session?.user.id);

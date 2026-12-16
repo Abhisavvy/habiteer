@@ -3,7 +3,7 @@ import { comboMultiplier } from "@/features/gamification/combo";
 import { levelInfo } from "@/features/gamification/xp";
 import { daysBetween, type ISODate } from "@/features/gamification/dates";
 import type { Trackable } from "@/features/trackables/api";
-import type { Completion } from "./api";
+import type { Completion, FreezeBridge } from "./api";
 
 export type TrackableStatus = {
   streak: number;
@@ -12,7 +12,13 @@ export type TrackableStatus = {
   periodProgress?: { completed: number; quota: number };
 };
 
-export function trackableStatus(trackable: Trackable, completions: Completion[], today: ISODate): TrackableStatus {
+/** The days (or period starts) a freeze token bridged for one trackable. */
+export function bridgedFor(trackableId: string, bridges: FreezeBridge[]): ISODate[] {
+  return bridges.filter((b) => b.trackableId === trackableId).map((b) => b.bridgedOn);
+}
+
+/** Streak, done-today and combo for one trackable. Bridged days count as done, as on the server. */
+export function trackableStatus(trackable: Trackable, completions: Completion[], today: ISODate, bridges: FreezeBridge[] = []): TrackableStatus {
   const dates = completions.filter((c) => c.trackableId === trackable.id).map((c) => c.completedOn);
   const isDoneToday = dates.includes(today);
   const isRecurrence = trackable.period === "week" || trackable.period === "month";
@@ -20,7 +26,12 @@ export function trackableStatus(trackable: Trackable, completions: Completion[],
     trackable.kind === "habit"
       ? currentStreak(
           dates,
-          { weekdays: trackable.weekdays ?? undefined, period: trackable.period ?? undefined, quota: trackable.quota },
+          {
+            weekdays: trackable.weekdays ?? undefined,
+            period: trackable.period ?? undefined,
+            quota: trackable.quota,
+            bridged: bridgedFor(trackable.id, bridges),
+          },
           today
         )
       : 0;
@@ -34,10 +45,24 @@ export function trackableStatus(trackable: Trackable, completions: Completion[],
 
 export type OverallProgress = { totalXp: number; level: number; intoLevel: number; need: number };
 
-export function overallProgress(completions: Completion[]): OverallProgress {
-  const totalXp = completions.reduce((sum, c) => sum + c.xpEarned, 0);
+/** Level from the server's XP total (fn_wallet). Not from completions: those load for a bounded window. */
+export function overallProgress(totalXp: number): OverallProgress {
   const { level, intoLevel, need } = levelInfo(totalXp);
   return { totalXp, level, intoLevel, need };
+}
+
+/**
+ * The level a level-up is measured against: set once, from the loaded wallet.
+ * Seeding it before the wallet loads read level 1, so the first completion of
+ * every launch showed a fake "LEVEL N!".
+ */
+export function seedKnownLevel(known: number | null, loadedLevel: number | undefined): number | null {
+  return known ?? loadedLevel ?? null;
+}
+
+/** A completion levelled up only when it beats a seeded level. */
+export function isLevelUp(known: number | null, resultLevel: number): boolean {
+  return known !== null && resultLevel > known;
 }
 
 /** Days since the most recent completion across ALL trackables — `null` for

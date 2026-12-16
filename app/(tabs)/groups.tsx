@@ -7,8 +7,7 @@ import { fonts } from "@/constants/fonts";
 import { useAddAction } from "@/features/navigation/addAction";
 import { HardShadow } from "@/components/HardShadow";
 import { Halftone } from "@/components/Halftone";
-import { useCompletionsQuery } from "@/features/completions/useCompletions";
-import { overallProgress } from "@/features/completions/derived";
+import { useLevelQuery } from "@/features/completions/useCompletions";
 import { useMyGroupsQuery, useCreateGroup, useJoinGroup } from "@/features/groups/useGroups";
 import { GroupCard } from "@/features/groups/components/GroupCard";
 import { CreateOrJoinPanel } from "@/features/groups/components/CreateOrJoinPanel";
@@ -16,8 +15,7 @@ import { Modal } from "@/components/Modal";
 import { SCREEN_TITLE } from "@/constants/typography";
 
 export default function Groups() {
-  const { data: completions } = useCompletionsQuery();
-  const { level } = overallProgress(completions ?? []);
+  const level = useLevelQuery().data?.level ?? 1;
   const { data: groups, isLoading, error } = useMyGroupsQuery();
   const createMutation = useCreateGroup();
   const joinMutation = useJoinGroup();

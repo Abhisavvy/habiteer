@@ -7,6 +7,7 @@ import { theme } from "@/constants/theme";
 import { fonts } from "@/constants/fonts";
 import { getReduceMotionCached } from "@/hooks/useReduceMotion";
 import { useOverlays } from "@/features/navigation/overlays";
+import { exitGate } from "@/features/navigation/exitGate";
 
 const SCRIM_FADE_MS = 220;
 const CARD_SPRING = { toValue: 1, useNativeDriver: true, damping: 16, stiffness: 220, mass: 0.9 };
@@ -78,9 +79,12 @@ export function Modal({
   // the effect below resets it (and replays the entrance) on every
   // false->true transition, not just first mount.
   const [closed, setClosed] = useState(!visible);
+  // One action per opening: a second tap during the exit animation is ignored.
+  const gate = useRef(exitGate()).current;
 
   useEffect(() => {
     if (!visible) return;
+    gate.reset();
     setClosed(false);
     if (reduceMotion !== false) {
       scrimAnim.setValue(1);
@@ -95,6 +99,7 @@ export function Modal({
   }, [visible]);
 
   const animateOutThenCall = (cb: () => void) => {
+    if (!gate.pass()) return;
     if (reduceMotion !== false) {
       cb();
       return;

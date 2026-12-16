@@ -5,7 +5,7 @@ import { Halftone } from "@/components/Halftone";
 import { theme } from "@/constants/theme";
 import { fonts } from "@/constants/fonts";
 import { useTrackablesQuery } from "@/features/trackables/useTrackables";
-import { useCompletionsQuery, useCoinBalanceQuery } from "@/features/completions/useCompletions";
+import { useCompletionsQuery, useCoinBalanceQuery, useFreezeBridgesQuery } from "@/features/completions/useCompletions";
 import { today } from "@/features/trackables/today";
 import { periodProgress } from "@/features/gamification/streak";
 import { habitStats, coinsPerWeek, bestStreakHabit } from "@/features/stats/derived";
@@ -30,6 +30,7 @@ export default function Stats() {
   const { data: completions, isLoading: loadingCompletions, refetch: refetchCompletions } = useCompletionsQuery();
   const { data: goals, refetch: refetchGoals } = useGoalsQuery();
   const { data: coinBalance, refetch: refetchBalance } = useCoinBalanceQuery();
+  const bridges = useFreezeBridgesQuery().data ?? [];
   const createPledgeMutation = useCreatePledge();
   const bankMutation = useBankCheckpoint();
   const settleMutation = useSettleGoal();
@@ -45,7 +46,7 @@ export default function Stats() {
   const todayStr = today();
   const habits = allTrackables.filter((t) => t.kind === "habit");
 
-  const best = bestStreakHabit(allTrackables, allCompletions, todayStr);
+  const best = bestStreakHabit(allTrackables, allCompletions, todayStr, bridges);
   const totalCoinsEarned = allCompletions.reduce((sum, c) => sum + c.coinsEarned, 0);
   const weeks = coinsPerWeek(allCompletions, todayStr, 8);
   const maxWeekCoins = Math.max(1, ...weeks.map((w) => w.coins));
@@ -140,7 +141,7 @@ export default function Stats() {
             {habits.length === 0 && <Text style={styles.emptyBody}>No habits yet.</Text>}
             <View style={styles.habitList}>
               {habits.map((t) => {
-                const stats = habitStats(t, allCompletions, todayStr);
+                const stats = habitStats(t, allCompletions, todayStr, bridges);
                 // completionRate is only undefined for week/month-period habits
                 // (day-period habits always get one from habitStats) — TrackablePanel
                 // always sets an explicit period for habits (never null), so this branch

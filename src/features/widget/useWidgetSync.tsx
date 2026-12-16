@@ -1,7 +1,7 @@
 import { useEffect } from "react";
 import { requestWidgetUpdate } from "react-native-android-widget";
 import { useTrackablesQuery } from "@/features/trackables/useTrackables";
-import { useCompletionsQuery, useCoinBalanceQuery } from "@/features/completions/useCompletions";
+import { useCompletionsQuery, useCoinBalanceQuery, useFreezeBridgesQuery, useLevelQuery } from "@/features/completions/useCompletions";
 import { useProfileQuery } from "@/features/profile/useProfile";
 import { useQuestClaimsQuery } from "@/features/quests/useQuests";
 import { today } from "@/features/trackables/today";
@@ -33,20 +33,24 @@ export function useWidgetSync() {
   const { data: trackables } = useTrackablesQuery();
   const { data: completions } = useCompletionsQuery();
   const { data: coinBalance } = useCoinBalanceQuery();
+  const { data: level } = useLevelQuery();
+  const { data: bridges } = useFreezeBridgesQuery();
   const { data: profile } = useProfileQuery();
   const { data: questClaims } = useQuestClaimsQuery();
 
   useEffect(() => {
-    if (!trackables || !completions || coinBalance === undefined) return;
+    if (!trackables || !completions || coinBalance === undefined || !level || !bridges) return;
 
     const snapshot = buildWidgetSnapshot(
       trackables,
       completions,
       coinBalance,
+      level.totalXp,
       today(),
       PERSIST_MAX_ROWS,
       profile?.displayName ?? "",
-      questClaims ?? []
+      questClaims ?? [],
+      bridges
     );
     saveSnapshot(snapshot);
 
@@ -85,7 +89,7 @@ export function useWidgetSync() {
       widgetName: WIDGET_NAMES.QUEST,
       renderWidget: () => ({ light: <QuestWidget snapshot={snapshot} />, dark: <QuestWidget snapshot={snapshot} dark /> }),
     });
-  }, [trackables, completions, coinBalance, profile, questClaims]);
+  }, [trackables, completions, coinBalance, level, bridges, profile, questClaims]);
 }
 
 const MONEY_WIDGETS = [LIFE_WIDGETS.SORT, LIFE_WIDGETS.PULSE, LIFE_WIDGETS.BUDGET] as const;
