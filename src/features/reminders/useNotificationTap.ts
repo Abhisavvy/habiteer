@@ -20,7 +20,8 @@ export function useNotificationTapHandler(): void {
       const trackableId = response.notification.request.identifier.split(":")[0];
       if (!trackableId) return;
       useReminderTap.getState().setTrackableId(trackableId);
-      router.push("/(tabs)");
+      // Back to Today, closing whatever is open on top: pushing stacked a second copy of the tabs.
+      router.dismissTo("/(tabs)");
     });
     return () => sub.remove();
   }, []);

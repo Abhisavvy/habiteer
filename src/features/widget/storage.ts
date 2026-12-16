@@ -31,6 +31,9 @@ export const loadMoneySnapshot = () => load<MoneyWidgetSnapshot>(MONEY_KEY);
 export const savePantrySnapshot = (s: PantryWidgetSnapshot) => AsyncStorage.setItem(PANTRY_KEY, JSON.stringify(s));
 export const loadPantrySnapshot = () => load<PantryWidgetSnapshot>(PANTRY_KEY);
 
+/** Sign-out: forget every widget snapshot, so nothing of the last account is drawn again. */
+export const clearAllSnapshots = () => AsyncStorage.multiRemove([KEY, MONEY_KEY, PANTRY_KEY, LAST_FETCH_KEY]);
+
 /** When the money and pantry data was last fetched or built (ISO), for shouldRefetch. */
 export const saveLifeFetchedAt = (iso: string) => AsyncStorage.setItem(LAST_FETCH_KEY, iso);
 export const loadLifeFetchedAt = () => AsyncStorage.getItem(LAST_FETCH_KEY);

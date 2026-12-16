@@ -23,6 +23,10 @@ function payoutFor(t: Trackable): number {
 }
 
 export type WidgetSnapshot = {
+  /** The habit day (UTC, like completions) this snapshot was built for. Null if never built. */
+  day: ISODate | null;
+  /** Set on a snapshot from an earlier day that couldn't be rebuilt: no rows, an "Open Habiteer" prompt. */
+  stale?: boolean;
   items: WidgetSnapshotItem[];
   coinBalance: number;
   topStreak: number;
@@ -55,6 +59,21 @@ export type WidgetSnapshot = {
 };
 
 /** Small serializable summary the widget renders from — capped, no scrolling. */
+/** True when a snapshot is not for today, so its rows and counts belong to another day. */
+export function isStaleSnapshot(snapshot: WidgetSnapshot, today: ISODate): boolean {
+  return snapshot.day !== today;
+}
+
+/**
+ * What a widget shows when its snapshot is from an earlier day and no fresh
+ * one could be fetched: no rows (so a tap can't complete yesterday's list
+ * for today), zero counts, and an "Open Habiteer" prompt. Level, coins and
+ * streak stay, since they are still true.
+ */
+export function staleView(snapshot: WidgetSnapshot): WidgetSnapshot {
+  return { ...snapshot, stale: true, items: [], moreCount: 0, doneToday: 0, totalDue: 0 };
+}
+
 export function buildWidgetSnapshot(
   trackables: Trackable[],
   completions: Completion[],
@@ -100,6 +119,7 @@ export function buildWidgetSnapshot(
     : null;
 
   return {
+    day: today,
     items,
     coinBalance,
     topStreak,

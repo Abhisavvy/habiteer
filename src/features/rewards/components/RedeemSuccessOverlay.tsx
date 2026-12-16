@@ -5,6 +5,7 @@ import { Halftone } from "@/components/Halftone";
 import { theme } from "@/constants/theme";
 import { fonts } from "@/constants/fonts";
 import { useReduceMotion } from "@/hooks/useReduceMotion";
+import { usePopupRules } from "@/components/usePopupRules";
 
 /** Redeem burst (P2 §08 ★, ~1000ms): the card springs in, the halftone
  * "rays" scale/rotate up behind it, a handful of coins fly outward, then
@@ -21,6 +22,8 @@ export function RedeemSuccessOverlay({
   onClose: () => void;
 }) {
   const reduceMotion = useReduceMotion();
+  // Celebrations follow the pop-up rules too: the tab bar dims, and Back dismisses instead of leaving the app.
+  usePopupRules(true, onClose);
   const scale = useRef(new Animated.Value(0.85)).current;
   const fade = useRef(new Animated.Value(0)).current;
   const rays = useRef(new Animated.Value(0)).current;

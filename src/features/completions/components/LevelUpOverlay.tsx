@@ -7,6 +7,7 @@ import { Ember } from "@/components/Ember";
 import { theme } from "@/constants/theme";
 import { fonts } from "@/constants/fonts";
 import { useReduceMotion } from "@/hooks/useReduceMotion";
+import { usePopupRules } from "@/components/usePopupRules";
 
 /** The biggest celebration (P2 §08 ★, 1400ms): scrim fades in → card
  * springs in → confetti bursts → the mascot pops. Each beat is staged, not
@@ -22,6 +23,8 @@ export function LevelUpOverlay({
   onClose: () => void;
 }) {
   const reduceMotion = useReduceMotion();
+  // Celebrations follow the pop-up rules too: the tab bar dims, and Back dismisses instead of leaving the app.
+  usePopupRules(true, onClose);
   const scrim = useRef(new Animated.Value(0)).current;
   const scale = useRef(new Animated.Value(0.85)).current;
   const cardFade = useRef(new Animated.Value(0)).current;

@@ -20,6 +20,7 @@ import { StreakFreezeExplainerModal } from "@/features/completions/components/St
 import { longestStreakEver } from "@/features/gamification/streak";
 import { avatarColorFor, titleFor } from "@/features/cosmetics/catalog";
 import { setFeedbackSetting } from "@/features/feedback/feedback";
+import { useSignOut } from "@/features/auth/useSignOut";
 import {
   remindersEnabled,
   setRemindersEnabled,
@@ -31,7 +32,7 @@ import {
 const STREAK_EXPLAINER_SEEN_KEY = "streakFreezeExplainerSeen";
 
 export default function Profile() {
-  const signOut = useAuth((s) => s.signOut);
+  const signOut = useSignOut(); // clears the cache, widgets and reminders too
   const email = useAuth((s) => s.session?.user.email);
   const { data: profile } = useProfileQuery();
   const updateNameMutation = useUpdateDisplayName();
